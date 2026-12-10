@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { Fragment, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CreditCard,
@@ -10,19 +10,28 @@ import {
   ShoppingBag,
   History,
   ShieldAlert,
+  FileDown,
+  ChevronDown,
+  ChevronRight,
+  AlertTriangle,
 } from "lucide-react";
 import { apiFetch, ApiClientError } from "../lib/api";
 import { formatMinorUnits, parseToMinorUnits } from "../lib/money";
+import { downloadMonthlyStatementPdf } from "../lib/pdfStatement";
 import type {
+  AccountAnalyticsResponse,
   AccountSummary,
   AccountType,
   CardStatus,
   CashMovementResponse,
   LedgerLineItem,
   LedgerPage,
+  MonthlyStatementResponse,
+  SettlementDrawerResponse,
   VirtualCard,
 } from "../types/banking";
 import { TransferAndSchedulePanel } from "./TransferAndSchedulePanel";
+import { SpendAnalyticsPanel } from "./SpendAnalyticsPanel";
 
 export function CustomerPortal() {
   const queryClient = useQueryClient();
@@ -36,6 +45,9 @@ export function CustomerPortal() {
 
   const [ledgerCursorStack, setLedgerCursorStack] = useState<string[]>([]);
   const [olderLines, setOlderLines] = useState<LedgerLineItem[]>([]);
+  const [expandedJournalId, setExpandedJournalId] = useState<string | null>(null);
+  const [drawerData, setDrawerData] = useState<Record<string, SettlementDrawerResponse>>({});
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   const accountsQuery = useQuery({
     queryKey: ["accounts"],
@@ -56,6 +68,49 @@ export function CustomerPortal() {
     queryFn: () => apiFetch<LedgerPage>(`/api/v1/accounts/${activeAccount!.id}/ledger?limit=15`),
     enabled: Boolean(activeAccount?.id),
   });
+
+  const analyticsQuery = useQuery({
+    queryKey: ["analytics", activeAccount?.id],
+    queryFn: () => apiFetch<AccountAnalyticsResponse>(`/api/v1/analytics/accounts/${activeAccount!.id}`),
+    enabled: Boolean(activeAccount?.id),
+  });
+
+  const anomalyByLineId = new Map(
+    (analyticsQuery.data?.anomalies ?? []).map((a) => [a.ledgerLineId, a])
+  );
+
+  async function toggleSettlementDrawer(journalEntryId: string) {
+    if (!activeAccount) {
+      return;
+    }
+    if (expandedJournalId === journalEntryId) {
+      setExpandedJournalId(null);
+      return;
+    }
+    setExpandedJournalId(journalEntryId);
+    if (!drawerData[journalEntryId]) {
+      const detail = await apiFetch<SettlementDrawerResponse>(
+        `/api/v1/accounts/${activeAccount.id}/ledger/${journalEntryId}/legs`
+      );
+      setDrawerData((prev) => ({ ...prev, [journalEntryId]: detail }));
+    }
+  }
+
+  async function handleDownloadMonthlyPdf() {
+    if (!activeAccount) {
+      return;
+    }
+    setDownloadingPdf(true);
+    try {
+      const now = new Date();
+      const stmt = await apiFetch<MonthlyStatementResponse>(
+        `/api/v1/accounts/${activeAccount.id}/statement?year=${now.getUTCFullYear()}&month=${now.getUTCMonth() + 1}`
+      );
+      downloadMonthlyStatementPdf(stmt);
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }
 
   const openAccountMutation = useMutation({
     mutationFn: (accountType: AccountType) =>
@@ -522,6 +577,9 @@ export function CustomerPortal() {
         </div>
       )}
 
+      {/* Spend Analytics & 30-Day Balance Forecast */}
+      {activeAccount && <SpendAnalyticsPanel account={activeAccount} />}
+
       {/* Real-Time Risk-Scored Transfers & Recurring Schedules */}
       {activeAccount && (
         <TransferAndSchedulePanel accounts={accounts} activeAccount={activeAccount} />
@@ -530,14 +588,25 @@ export function CustomerPortal() {
       {/* Cursor-Paginated Double-Entry Transaction Ledger */}
       {activeAccount && (
         <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
               <History className="h-4 w-4 text-emerald-400" />
               <h3 className="text-base font-semibold text-white">
                 Immutable Double-Entry Ledger — {activeAccount.accountNumber}
               </h3>
             </div>
-            <span className="text-xs text-slate-400">Keyset cursor paginated</span>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-slate-400">Click row for settlement drawer</span>
+              <button
+                type="button"
+                disabled={downloadingPdf}
+                onClick={() => void handleDownloadMonthlyPdf()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-300"
+              >
+                <FileDown className="h-3.5 w-3.5" />
+                {downloadingPdf ? "Generating PDF..." : "Download Monthly PDF"}
+              </button>
+            </div>
           </div>
 
           {displayedLedgerLines.length === 0 ? (
@@ -558,37 +627,99 @@ export function CustomerPortal() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/70">
-                  {displayedLedgerLines.map((line) => (
-                    <tr key={line.id} className="hover:bg-slate-800/30">
-                      <td className="py-2.5 pr-4 text-slate-400 whitespace-nowrap">
-                        {new Date(line.createdAt).toLocaleString()}
-                      </td>
-                      <td className="py-2.5 pr-4 font-mono text-slate-300">{line.referenceType}</td>
-                      <td className="py-2.5 pr-4 text-slate-200">{line.description}</td>
-                      <td className="py-2.5 pr-4">
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-semibold ${
-                            line.direction === "CREDIT"
-                              ? "bg-emerald-500/15 text-emerald-300"
-                              : "bg-rose-500/15 text-rose-300"
-                          }`}
+                  {displayedLedgerLines.map((line) => {
+                    const anomaly = anomalyByLineId.get(line.id);
+                    const isOpen = expandedJournalId === line.journalEntryId;
+                    const drawer = drawerData[line.journalEntryId];
+                    return (
+                      <Fragment key={line.id}>
+                        <tr
+                          onClick={() => void toggleSettlementDrawer(line.journalEntryId)}
+                          className="hover:bg-slate-800/40 cursor-pointer"
                         >
-                          {line.direction}
-                        </span>
-                      </td>
-                      <td
-                        className={`py-2.5 pr-4 text-right font-semibold tabular-nums ${
-                          line.direction === "CREDIT" ? "text-emerald-300" : "text-rose-300"
-                        }`}
-                      >
-                        {line.direction === "CREDIT" ? "+" : "-"}
-                        {formatMinorUnits(line.amountMinor, line.currency)}
-                      </td>
-                      <td className="py-2.5 text-right font-medium text-white tabular-nums">
-                        {formatMinorUnits(line.balanceAfterMinor, line.currency)}
-                      </td>
-                    </tr>
-                  ))}
+                          <td className="py-2.5 pr-4 text-slate-400 whitespace-nowrap flex items-center gap-1.5">
+                            {isOpen ? (
+                              <ChevronDown className="h-3.5 w-3.5 text-emerald-400" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5 text-slate-500" />
+                            )}
+                            {new Date(line.createdAt).toLocaleString()}
+                          </td>
+                          <td className="py-2.5 pr-4 font-mono text-slate-300">{line.referenceType}</td>
+                          <td className="py-2.5 pr-4 text-slate-200">
+                            <span>{line.description}</span>
+                            {anomaly && (
+                              <span
+                                title={anomaly.explanation}
+                                className="ml-2 inline-flex items-center gap-1 rounded-full bg-rose-500/15 border border-rose-500/40 px-2 py-0.5 text-[10px] font-semibold text-rose-300"
+                              >
+                                <AlertTriangle className="h-2.5 w-2.5" />
+                                {anomaly.severity} · {anomaly.explanation}
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 pr-4">
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-semibold ${
+                                line.direction === "CREDIT"
+                                  ? "bg-emerald-500/15 text-emerald-300"
+                                  : "bg-rose-500/15 text-rose-300"
+                              }`}
+                            >
+                              {line.direction}
+                            </span>
+                          </td>
+                          <td
+                            className={`py-2.5 pr-4 text-right font-semibold tabular-nums ${
+                              line.direction === "CREDIT" ? "text-emerald-300" : "text-rose-300"
+                            }`}
+                          >
+                            {line.direction === "CREDIT" ? "+" : "-"}
+                            {formatMinorUnits(line.amountMinor, line.currency)}
+                          </td>
+                          <td className="py-2.5 text-right font-medium text-white tabular-nums">
+                            {formatMinorUnits(line.balanceAfterMinor, line.currency)}
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="bg-slate-950/90">
+                            <td colSpan={6} className="p-4">
+                              {!drawer ? (
+                                <span className="text-xs text-slate-400">Loading settlement legs...</span>
+                              ) : (
+                                <div className="space-y-2">
+                                  <div className="text-[11px] font-mono text-emerald-300">
+                                    Journal {drawer.journalEntryId} · {drawer.referenceType}
+                                    {drawer.reversesEntryId && ` · Reverses ${drawer.reversesEntryId}`}
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    {drawer.legs.map((leg) => (
+                                      <div
+                                        key={leg.lineId}
+                                        className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-900 px-3 py-2 text-[11px]"
+                                      >
+                                        <div>
+                                          <span className="font-mono text-white">{leg.accountNumber}</span>
+                                          <span className="ml-2 text-slate-400">({leg.accountCategory})</span>
+                                        </div>
+                                        <span
+                                          className={
+                                            leg.direction === "CREDIT" ? "text-emerald-300" : "text-rose-300"
+                                          }
+                                        >
+                                          {leg.direction} {formatMinorUnits(leg.amountMinor, leg.currency)}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -187,6 +187,95 @@ export interface RiskSummaryResponse {
   };
 }
 
+export interface HistoricalBalancePoint {
+  date: string;
+  balanceMinor: number;
+}
+
+export interface ForecastPoint {
+  date: string;
+  projectedBalanceMinor: number;
+  lowerBoundMinor: number;
+  upperBoundMinor: number;
+}
+
+export interface RecurringBillDto {
+  id: string;
+  merchantLabel: string;
+  category: string;
+  expectedAmountMinor: number;
+  intervalDays: number;
+  nextDueDate: string;
+  confidence: number;
+}
+
+export interface SpendAnomalyDto {
+  id: string;
+  ledgerLineId: string;
+  category: string;
+  amountMinor: number;
+  baselineMedianMinor: number;
+  modifiedZScore: number;
+  severity: "MODERATE" | "HIGH";
+  explanation: string;
+  occurredAt: string;
+}
+
+export interface AccountAnalyticsResponse {
+  accountId: string;
+  accountNumber: string;
+  currency: string;
+  computedAt: string;
+  historicalSeries: HistoricalBalancePoint[];
+  forecastSeries: ForecastPoint[];
+  recurringBills: RecurringBillDto[];
+  anomalies: SpendAnomalyDto[];
+}
+
+export interface StatementLineDto {
+  lineId: string;
+  journalEntryId: string;
+  referenceType: string;
+  description: string;
+  direction: LedgerDirection;
+  amountMinor: number;
+  balanceAfterMinor: number;
+  createdAt: string;
+}
+
+export interface MonthlyStatementResponse {
+  accountId: string;
+  accountNumber: string;
+  currency: string;
+  year: number;
+  month: number;
+  openingBalanceMinor: number;
+  closingBalanceMinor: number;
+  totalCreditsMinor: number;
+  totalDebitsMinor: number;
+  lines: StatementLineDto[];
+}
+
+export interface SettlementLegDto {
+  lineId: string;
+  accountNumber: string;
+  accountCategory: AccountCategory | null;
+  direction: LedgerDirection;
+  amountMinor: number;
+  currency: string;
+  balanceAfterMinor: number;
+}
+
+export interface SettlementDrawerResponse {
+  journalEntryId: string;
+  referenceType: string;
+  referenceId: string | null;
+  description: string;
+  reversesEntryId: string | null;
+  createdAt: string;
+  legs: SettlementLegDto[];
+}
+
 export interface AccountSummary {
   id: string;
   accountNumber: string;
