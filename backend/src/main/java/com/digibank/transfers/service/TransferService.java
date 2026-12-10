@@ -1,6 +1,7 @@
 package com.digibank.transfers.service;
 
 import com.digibank.audit.service.AuditService;
+import com.digibank.common.metrics.BankingMetrics;
 import com.digibank.common.ratelimit.RedisRateLimitService;
 import com.digibank.common.web.CorrelationIdFilter;
 import com.digibank.compliance.domain.ComplianceCase;
@@ -64,6 +65,7 @@ public class TransferService {
     private final AuditService auditService;
     private final PasswordEncoder passwordEncoder;
     private final RedisRateLimitService rateLimitService;
+    private final BankingMetrics metrics;
 
     public TransferService(
             AccountRepository accountRepository,
@@ -76,7 +78,8 @@ public class TransferService {
             OutboxService outboxService,
             AuditService auditService,
             PasswordEncoder passwordEncoder,
-            RedisRateLimitService rateLimitService
+            RedisRateLimitService rateLimitService,
+            BankingMetrics metrics
     ) {
         this.accountRepository = accountRepository;
         this.transferRepository = transferRepository;
@@ -89,6 +92,7 @@ public class TransferService {
         this.auditService = auditService;
         this.passwordEncoder = passwordEncoder;
         this.rateLimitService = rateLimitService;
+        this.metrics = metrics;
     }
 
     public record PreparedTransfer(
@@ -119,7 +123,7 @@ public class TransferService {
                 HttpStatus.CREATED.value(),
                 TransferResponse.class,
                 () -> prepareAndScorePreLock(userId, request),
-                prepared -> commitTransferDecision(userId, role, prepared, ipAddress)
+                prepared -> metrics.timeDbSettlement(() -> commitTransferDecision(userId, role, prepared, ipAddress))
         );
     }
 
@@ -318,6 +322,7 @@ public class TransferService {
                 )
         );
 
+        metrics.recordTransferOutcome(status, band);
         return toResponse(transfer, prepared.recipient().getAccountNumber(), risk, mfaExpiresAt, demoOtpCode);
     }
 

@@ -3,6 +3,7 @@ package com.digibank.risk.service;
 import com.digibank.accounts.domain.CardStatus;
 import com.digibank.accounts.domain.VirtualCard;
 import com.digibank.accounts.repository.VirtualCardRepository;
+import com.digibank.common.metrics.BankingMetrics;
 import com.digibank.ledger.domain.Account;
 import com.digibank.ledger.domain.AccountStatus;
 import com.digibank.ledger.repository.AccountRepository;
@@ -72,6 +73,7 @@ public class RiskScoringService {
     private final JdbcTemplate jdbcTemplate;
     private final StringRedisTemplate redisTemplate;
     private final JsonMapper jsonMapper;
+    private final BankingMetrics metrics;
 
     public RiskScoringService(
             AccountRepository accountRepository,
@@ -82,7 +84,8 @@ public class RiskScoringService {
             OnnxFraudScorer onnxScorer,
             JdbcTemplate jdbcTemplate,
             StringRedisTemplate redisTemplate,
-            JsonMapper jsonMapper
+            JsonMapper jsonMapper,
+            BankingMetrics metrics
     ) {
         this.accountRepository = accountRepository;
         this.virtualCardRepository = virtualCardRepository;
@@ -93,6 +96,7 @@ public class RiskScoringService {
         this.jdbcTemplate = jdbcTemplate;
         this.redisTemplate = redisTemplate;
         this.jsonMapper = jsonMapper;
+        this.metrics = metrics;
     }
 
     public record TransferRiskInput(
@@ -199,6 +203,7 @@ public class RiskScoringService {
             };
         }
 
+        metrics.recordOnnxScoring(latencyMicros, engine);
         List<ReasonContribution> topReasons = computeReasonCodes(manifest, features, engine);
         return new PreLockRiskDecision(
                 input,

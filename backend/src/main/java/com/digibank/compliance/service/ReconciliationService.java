@@ -1,5 +1,6 @@
 package com.digibank.compliance.service;
 
+import com.digibank.common.metrics.BankingMetrics;
 import com.digibank.compliance.domain.ReconciliationRun;
 import com.digibank.compliance.domain.ReconciliationStatus;
 import com.digibank.compliance.repository.ReconciliationRunRepository;
@@ -19,10 +20,16 @@ public class ReconciliationService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ReconciliationRunRepository repository;
+    private final BankingMetrics metrics;
 
-    public ReconciliationService(JdbcTemplate jdbcTemplate, ReconciliationRunRepository repository) {
+    public ReconciliationService(
+            JdbcTemplate jdbcTemplate,
+            ReconciliationRunRepository repository,
+            BankingMetrics metrics
+    ) {
         this.jdbcTemplate = jdbcTemplate;
         this.repository = repository;
+        this.metrics = metrics;
     }
 
     @Scheduled(fixedDelay = 60_000)
@@ -108,6 +115,7 @@ public class ReconciliationService {
                 "tier3MaterializedBalanceParity", acctErrs == 0L ? "PASS" : "FAIL"
         );
 
+        metrics.updateReconciliationDiscrepancies(unbalanced + currencyErrs + acctErrs);
         return repository.save(new ReconciliationRun(
                 UUID.randomUUID(),
                 triggeredBy,

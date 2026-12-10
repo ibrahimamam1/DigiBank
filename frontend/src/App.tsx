@@ -1,9 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Landmark, LogOut, Lock } from "lucide-react";
+import { Landmark, LogOut, Lock, Sparkles } from "lucide-react";
 import { apiFetch, ApiClientError, refreshAccessToken, type AuthResponse } from "./lib/api";
-import { useAuthStore } from "./store/authStore";
+import { useAuthStore, type UserRole } from "./store/authStore";
 import { CustomerPortal } from "./components/CustomerPortal";
 import { ComplianceWorkbench } from "./components/ComplianceWorkbench";
+import { DemoSimulatorDrawer } from "./components/DemoSimulatorDrawer";
 import { useBankingEvents } from "./hooks/useBankingEvents";
 
 export default function App() {
@@ -56,6 +57,23 @@ export default function App() {
       await apiFetch<void>("/api/v1/auth/logout", { method: "POST", skipAuthRefresh: true });
     } finally {
       clearSession();
+    }
+  }
+
+  async function handleQuickDemo(role: UserRole) {
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const data = await apiFetch<AuthResponse>("/api/v1/demo/switch-role", {
+        method: "POST",
+        body: JSON.stringify({ role }),
+        skipAuthRefresh: true,
+      });
+      setSession(data.accessToken, data.user);
+    } catch (err) {
+      setErrorMessage(err instanceof ApiClientError ? err.message : "Demo login unavailable");
+    } finally {
+      setSubmitting(false);
     }
   }
 
@@ -164,6 +182,31 @@ export default function App() {
               {submitting ? "Authenticating..." : mode === "login" ? "Sign In Securely" : "Create Customer Identity"}
             </button>
           </form>
+
+          <div className="mt-6 pt-5 border-t border-slate-800 space-y-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-slate-400">
+              <Sparkles className="h-3.5 w-3.5 text-emerald-400" />
+              <span>One-Click Seeded 90-Day Demo</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleQuickDemo("CUSTOMER")}
+                className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 py-2 text-xs font-semibold text-emerald-300 transition"
+              >
+                Customer (Alice)
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => void handleQuickDemo("COMPLIANCE_OFFICER")}
+                className="rounded-lg border border-amber-400/40 bg-amber-400/10 hover:bg-amber-400/20 py-2 text-xs font-semibold text-amber-300 transition"
+              >
+                Compliance Officer
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     );
@@ -228,13 +271,14 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-6 py-10">
+      <main className="max-w-6xl mx-auto px-6 py-10 pb-24">
         {activePortal === "COMPLIANCE" && canAccessCompliance ? (
           <ComplianceWorkbench lastEvent={lastEvent} />
         ) : (
           <CustomerPortal />
         )}
       </main>
+      <DemoSimulatorDrawer />
     </div>
   );
 }

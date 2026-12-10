@@ -70,7 +70,7 @@ public class OnnxFraudScorer {
                     warm.latencyMicros(),
                     warmup.length
             );
-        } catch (IOException | OrtException ex) {
+        } catch (IOException | OrtException | LinkageError ex) {
             LOG.error("Failed to initialize ONNX Runtime fraud model; falling back to rules", ex);
             this.session = null;
         }

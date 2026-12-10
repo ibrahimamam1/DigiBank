@@ -195,6 +195,23 @@ public class AuthService {
         return toProfile(user);
     }
 
+    @Transactional
+    public IssuedSession issueDemoSession(String email, String ipAddress) {
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Demo user not seeded"));
+        auditService.record(
+                user.getId(),
+                user.getRole().name(),
+                ipAddress,
+                "DEMO_ROLE_SWITCH",
+                "User",
+                user.getId().toString(),
+                null,
+                Map.of("email", user.getEmail(), "role", user.getRole().name())
+        );
+        return issueSessionForUser(user, UUID.randomUUID());
+    }
+
     private IssuedSession issueSessionForUser(User user, UUID familyId) {
         String rawRefresh = generateOpaqueToken();
         Instant expiresAt = Instant.now().plusSeconds(securityProperties.jwt().refreshTokenTtlSeconds());

@@ -34,7 +34,8 @@ public record SecurityProperties(
     public record RateLimit(
             int loginMaxPerMinute,
             int registerMaxPerMinute,
-            int refreshMaxPerMinute
+            int refreshMaxPerMinute,
+            int transfersMaxPerMinute
     ) {
     }
 }

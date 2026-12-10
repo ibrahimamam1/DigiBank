@@ -1,5 +1,6 @@
 package com.digibank.transfers.web;
 
+import com.digibank.common.config.SecurityProperties;
 import com.digibank.common.ratelimit.RedisRateLimitService;
 import com.digibank.identity.security.AuthenticatedUser;
 import com.digibank.ledger.service.IdempotencyService.IdempotentResult;
@@ -31,10 +32,16 @@ public class TransferController {
 
     private final TransferService transferService;
     private final RedisRateLimitService rateLimitService;
+    private final SecurityProperties securityProperties;
 
-    public TransferController(TransferService transferService, RedisRateLimitService rateLimitService) {
+    public TransferController(
+            TransferService transferService,
+            RedisRateLimitService rateLimitService,
+            SecurityProperties securityProperties
+    ) {
         this.transferService = transferService;
         this.rateLimitService = rateLimitService;
+        this.securityProperties = securityProperties;
     }
 
     @GetMapping
@@ -52,7 +59,11 @@ public class TransferController {
             @Valid @RequestBody CreateTransferRequest request,
             HttpServletRequest httpRequest
     ) {
-        rateLimitService.checkLimit("transfers:submit:" + user.getUserId(), 60, 60);
+        rateLimitService.checkLimit(
+                "transfers:submit:" + user.getUserId(),
+                securityProperties.rateLimit().transfersMaxPerMinute(),
+                60
+        );
         IdempotentResult<TransferResponse> result = transferService.initiateTransfer(
                 user.getUserId(),
                 user.getRole().name(),

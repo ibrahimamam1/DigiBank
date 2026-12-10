@@ -67,6 +67,7 @@ class IdentityAndAuditIntegrationTest {
         registry.add("app.security.rate-limit.login-max-per-minute", () -> "50");
         registry.add("app.security.rate-limit.register-max-per-minute", () -> "4");
         registry.add("app.security.rate-limit.refresh-max-per-minute", () -> "50");
+        registry.add("app.demo.seed-on-startup", () -> "false");
     }
 
     @Autowired
