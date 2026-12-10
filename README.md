@@ -1,9 +1,14 @@
 # DigiBank — Production-Grade Online Banking & Real-Time ML Fraud Platform
 
-A dual-portal digital banking platform built around an **immutable double-entry accounting ledger**, **deadlock-free deterministic row locking**, **PostgreSQL ACID idempotency**, **in-JVM ONNX Runtime fraud scoring (<20 ms)**, **real-time Redis velocity & SSE fan-out**, and **automated cash-flow intelligence**—engineered to run 100% free both locally and in the cloud ($0/month, no credit card required).
-
+A dual-portal digital banking platform built around an **immutable double-entry accounting ledger**, **deadlock-free deterministic row locking**, **PostgreSQL ACID idempotency**, **in-JVM ONNX Runtime fraud scoring (<20 ms)**, **real-time Redis velocity & SSE fan-out**, and **automated cash-flow intelligence**
 ---
 
+## Live Demo
+
+- **Local Live Demo**: Run `docker compose up --build -d` and open `http://localhost:5173`.
+- **Hosted Live Demo**: `https://digi-bank-phi.vercel.app/`.
+
+---
 ## Architecture Overview
 
 ```mermaid
@@ -98,44 +103,3 @@ Drives 20 transfers/sec on a single hot sender-recipient account pair (`Alice ->
 - **DB Lock + Settlement Transaction (`digibank_transfers_db_lock_settlement_duration_seconds`, `n=891`)**: `avg 122.66 ms`, `max 792.42 ms`
 - **Container Memory (after 3 burst runs)**: `456.5 MiB / 512 MiB` | **Reconciliation Discrepancies**: `0` (`digibank_reconciliation_discrepancies`)
 
----
-
-## $0/Month Cloud Deployment Guide (No Credit Card Required)
-
-DigiBank is pre-configured to fit inside free-tier limits (**512 MB RAM** backend, bounded **HikariCP pool of 5 connections**, **client-side PDF generation**, and **cross-origin `SameSite=None; Secure` refresh cookies**).
-
-### 1. PostgreSQL — **Neon** ($0 Free Tier, No Credit Card)
-1. Create a free Neon project and database `digibank`.
-2. Copy the pooled JDBC host/credentials:
-   - `POSTGRES_URL=jdbc:postgresql://<neon-host>/digibank?sslmode=require`
-   - `POSTGRES_USER=<neon-user>`
-   - `POSTGRES_PASSWORD=<neon-password>`
-
-### 2. Redis / Valkey — **Aiven for Valkey** (Recommended) or **Redis Cloud** ($0 Free Tier, No Credit Card)
-Any Redis-protocol TLS URL works via `REDIS_URL` (no code changes needed):
-- **Aiven for Valkey (Free Plan — Recommended)**: 1 GB RAM, built-in TLS, no credit card, and no monthly command cap (supports all Lua velocity/rate-limit scripts and Pub/Sub). Create a Free Valkey service on Aiven and copy the Service URI (`rediss://default:<password>@<host>:<port>`) as `REDIS_URL`.
-- **Redis Cloud (Free Essentials)**: 30 MB RAM, up to 30 connections, no credit card. Copy the connection endpoint with username/password as `redis://default:<password>@<host>:<port>` into `REDIS_URL`.
-- **Upstash**: Also works (`rediss://default:<password>@<endpoint>:6379`) if your account still has its 1 free DB slot available.
-
-### 3. Backend API — **Render** ($0 Free Docker Web Service, 512 MB RAM, No Credit Card)
-1. Connect your GitHub repo on Render and deploy using [`infra/render.yaml`](infra/render.yaml) (or create a Docker Web Service pointing to `backend/Dockerfile` with Docker Context `backend`).
-2. Set the environment variables:
-   - `POSTGRES_URL`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `REDIS_URL`
-   - `JWT_SECRET` (random 64-char secret)
-   - `CORS_ALLOWED_ORIGINS=https://<your-vercel-app>.vercel.app`
-   - `COOKIE_CROSS_ORIGIN=true`
-   - `COOKIE_SECURE=true`
-   - `DB_POOL_SIZE=5`
-
-### 4. Frontend SPA — **Vercel** ($0 Hobby Tier, No Credit Card)
-1. Import the repository on Vercel with **Root Directory** set to `frontend` (`frontend/vercel.json` handles SPA rewrites).
-2. Set environment variable:
-   - `VITE_API_BASE_URL=https://<your-render-service>.onrender.com`
-3. Deploy and visit your `https://<your-vercel-app>.vercel.app` URL — one-click **Customer (Alice)** and **Compliance Officer** demo buttons work immediately against the seeded 90-day Neon database!
-
----
-
-## Live Demo Section
-
-- **Local Live Demo**: Run `docker compose up --build -d` and open `http://localhost:5173`.
-- **Production Free-Tier URLs**: Replace with your deployed Vercel & Render endpoints after completing steps 1–4 above (`https://<your-app>.vercel.app` + `https://<your-api>.onrender.com/actuator/health`).
