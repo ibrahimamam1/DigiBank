@@ -153,18 +153,22 @@ public class VelocityService {
             long amountMinor,
             long occurredAtMs
     ) {
-        redisTemplate.execute(
-                RECORD_COMMITTED_SCRIPT,
-                List.of(
-                        txKey(sourceAccountId),
-                        knownBeneKey(sourceAccountId),
-                        beneSendersKey(recipientAccountId)
-                ),
-                String.valueOf(occurredAtMs),
-                transferId + ":" + amountMinor,
-                recipientAccountId.toString(),
-                sourceAccountId.toString()
-        );
+        try {
+            redisTemplate.execute(
+                    RECORD_COMMITTED_SCRIPT,
+                    List.of(
+                            txKey(sourceAccountId),
+                            knownBeneKey(sourceAccountId),
+                            beneSendersKey(recipientAccountId)
+                    ),
+                    String.valueOf(occurredAtMs),
+                    transferId + ":" + amountMinor,
+                    recipientAccountId.toString(),
+                    sourceAccountId.toString()
+            );
+        } catch (RuntimeException ex) {
+            LOG.warn("Redis velocity update skipped after connection error: {}", ex.getMessage());
+        }
     }
 
     private static long toLong(Object val) {

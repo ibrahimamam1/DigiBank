@@ -54,7 +54,13 @@ public class SseBrokerService implements MessageListener {
     public void onMessage(Message message, byte[] pattern) {
         String channel = new String(message.getChannel(), StandardCharsets.UTF_8);
         String body = new String(message.getBody(), StandardCharsets.UTF_8);
+        deliverLocal(channel, body);
+    }
 
+    /**
+     * Dispatches a serialized domain event directly to connected SSE clients on this instance.
+     */
+    public void deliverLocal(String channel, String body) {
         if (COMPLIANCE_CHANNEL.equals(channel)) {
             broadcast(complianceEmitters, "domain-event", body);
             return;

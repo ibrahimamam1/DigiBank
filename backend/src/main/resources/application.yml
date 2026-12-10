@@ -26,7 +26,9 @@ spring:
   data:
     redis:
       url: ${REDIS_URL:redis://localhost:56379}
-      timeout: 2s
+      timeout: ${REDIS_TIMEOUT:10s}
+      repositories:
+        enabled: false
 
 server:
   port: ${PORT:8080}
@@ -53,6 +55,9 @@ management:
   endpoint:
     health:
       show-details: when_authorized
+  health:
+    redis:
+      enabled: ${HEALTH_CHECK_REDIS:false}
 
 app:
   demo:

@@ -28,17 +28,20 @@ public class OutboxRelayService {
 
     private final OutboxEventRepository outboxEventRepository;
     private final VelocityService velocityService;
+    private final SseBrokerService sseBrokerService;
     private final StringRedisTemplate redisTemplate;
     private final JsonMapper jsonMapper;
 
     public OutboxRelayService(
             OutboxEventRepository outboxEventRepository,
             VelocityService velocityService,
+            SseBrokerService sseBrokerService,
             StringRedisTemplate redisTemplate,
             JsonMapper jsonMapper
     ) {
         this.outboxEventRepository = outboxEventRepository;
         this.velocityService = velocityService;
+        this.sseBrokerService = sseBrokerService;
         this.redisTemplate = redisTemplate;
         this.jsonMapper = jsonMapper;
     }
@@ -70,10 +73,16 @@ public class OutboxRelayService {
 
     private void dispatchEvent(OutboxEvent event) {
         String dedupKey = "outbox:dedup:" + event.getId();
-        Boolean firstDelivery = redisTemplate.opsForValue().setIfAbsent(dedupKey, "1", Duration.ofHours(24));
+        boolean firstDelivery = true;
+        try {
+            Boolean absent = redisTemplate.opsForValue().setIfAbsent(dedupKey, "1", Duration.ofHours(24));
+            firstDelivery = Boolean.TRUE.equals(absent);
+        } catch (RuntimeException ex) {
+            LOG.warn("Redis outbox dedup unavailable ({}); proceeding with local fan-out", ex.getMessage());
+        }
 
         Map<String, Object> payload = event.getPayload();
-        if (Boolean.TRUE.equals(firstDelivery) && "TransferPosted".equals(event.getEventType())) {
+        if (firstDelivery && "TransferPosted".equals(event.getEventType())) {
             UUID sourceAccountId = UUID.fromString(String.valueOf(payload.get("sourceAccountId")));
             UUID recipientAccountId = UUID.fromString(String.valueOf(payload.get("recipientAccountId")));
             UUID transferId = UUID.fromString(String.valueOf(payload.get("transferId")));
@@ -104,7 +113,7 @@ public class OutboxRelayService {
         if ("ComplianceCaseCreated".equals(event.getEventType())
                 || "ComplianceCaseResolved".equals(event.getEventType())
                 || "TransferHeld".equals(event.getEventType())) {
-            redisTemplate.convertAndSend(SseBrokerService.COMPLIANCE_CHANNEL, envelopeJson);
+            publishChannel(SseBrokerService.COMPLIANCE_CHANNEL, envelopeJson);
         }
     }
 
@@ -114,7 +123,16 @@ public class OutboxRelayService {
         }
         String userIdStr = String.valueOf(userIdObj);
         if (!userIdStr.isBlank()) {
-            redisTemplate.convertAndSend(SseBrokerService.USER_CHANNEL_PREFIX + userIdStr, envelopeJson);
+            publishChannel(SseBrokerService.USER_CHANNEL_PREFIX + userIdStr, envelopeJson);
+        }
+    }
+
+    private void publishChannel(String channel, String envelopeJson) {
+        try {
+            redisTemplate.convertAndSend(channel, envelopeJson);
+        } catch (RuntimeException ex) {
+            LOG.warn("Redis Pub/Sub send failed for {}; falling back to local SSE delivery", channel);
+            sseBrokerService.deliverLocal(channel, envelopeJson);
         }
     }
 }
