@@ -22,6 +22,7 @@ import type {
   LedgerPage,
   VirtualCard,
 } from "../types/banking";
+import { TransferAndSchedulePanel } from "./TransferAndSchedulePanel";
 
 export function CustomerPortal() {
   const queryClient = useQueryClient();
@@ -519,6 +520,11 @@ export function CustomerPortal() {
             )}
           </section>
         </div>
+      )}
+
+      {/* Real-Time Risk-Scored Transfers & Recurring Schedules */}
+      {activeAccount && (
+        <TransferAndSchedulePanel accounts={accounts} activeAccount={activeAccount} />
       )}
 
       {/* Cursor-Paginated Double-Entry Transaction Ledger */}

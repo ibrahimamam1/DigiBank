@@ -5,6 +5,7 @@ import com.digibank.ledger.domain.IdempotencyKey;
 import com.digibank.ledger.domain.IdempotencyStatus;
 import com.digibank.ledger.repository.IdempotencyKeyRepository;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -55,6 +56,28 @@ public class IdempotencyService {
             Class<T> responseType,
             Supplier<T> action
     ) {
+        return executeWithPreLock(
+                userId,
+                endpoint,
+                idempotencyKey,
+                canonicalPayload,
+                successHttpStatus,
+                responseType,
+                () -> null,
+                ignored -> action.get()
+        );
+    }
+
+    public <P, T> IdempotentResult<T> executeWithPreLock(
+            UUID userId,
+            String endpoint,
+            String idempotencyKey,
+            Object canonicalPayload,
+            int successHttpStatus,
+            Class<T> responseType,
+            Supplier<P> preLockStep,
+            Function<P, T> transactionalAction
+    ) {
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Valid Idempotency-Key header is required");
         }
@@ -74,8 +97,9 @@ public class IdempotencyService {
         }
 
         try {
+            P preLockResult = preLockStep.get();
             return requiredTx.execute(status -> {
-                T result = action.get();
+                T result = transactionalAction.apply(preLockResult);
                 String serialized = serialize(result);
                 jdbcTemplate.update(
                         """

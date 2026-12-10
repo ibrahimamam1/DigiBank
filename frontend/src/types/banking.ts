@@ -3,6 +3,73 @@ export type AccountType = "CHECKING" | "SAVINGS";
 export type AccountStatus = "ACTIVE" | "FROZEN" | "CLOSED";
 export type LedgerDirection = "DEBIT" | "CREDIT";
 export type CardStatus = "ACTIVE" | "FROZEN" | "CANCELLED";
+export type RiskBand = "LOW" | "MEDIUM" | "HIGH";
+export type TransferStatus =
+  | "POSTED"
+  | "AWAITING_MFA"
+  | "HELD_FOR_REVIEW"
+  | "REJECTED"
+  | "EXPIRED"
+  | "REVERSED";
+export type ScheduledTransferStatus = "ACTIVE" | "PAUSED" | "COMPLETED";
+
+export interface ReasonContribution {
+  feature: string;
+  label: string;
+  impact: number;
+  value: number;
+  baselineMean: number;
+}
+
+export interface TransferResponse {
+  id: string;
+  sourceAccountId: string;
+  recipientAccountId: string;
+  recipientAccountNumber: string;
+  amountMinor: number;
+  currency: string;
+  category: string;
+  description: string;
+  status: TransferStatus;
+  riskBand: RiskBand;
+  riskScore: number;
+  inferenceEngine: string | null;
+  inferenceLatencyMicros: number;
+  reasonCodes: ReasonContribution[];
+  journalEntryId: string | null;
+  holdId: string | null;
+  mfaChallengeId: string | null;
+  mfaExpiresAt: string | null;
+  demoOtpCode: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduledTransfer {
+  id: string;
+  sourceAccountId: string;
+  recipientAccountId: string;
+  amountMinor: number;
+  currency: string;
+  category: string;
+  description: string;
+  recurrenceDays: number;
+  nextRunAt: string;
+  status: ScheduledTransferStatus;
+  failureCount: number;
+  lastError: string | null;
+  version: number;
+}
+
+export interface DomainEventEnvelope {
+  eventId: string;
+  eventType: string;
+  aggregateType: string;
+  aggregateId: string;
+  correlationId: string;
+  occurredAt: string;
+  payload: Record<string, unknown>;
+}
 
 export interface AccountSummary {
   id: string;

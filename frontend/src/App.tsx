@@ -4,6 +4,7 @@ import { ShieldCheck, Landmark, LogOut, Lock } from "lucide-react";
 import { apiFetch, ApiClientError, refreshAccessToken, type AuthResponse } from "./lib/api";
 import { useAuthStore } from "./store/authStore";
 import { CustomerPortal } from "./components/CustomerPortal";
+import { useBankingEvents } from "./hooks/useBankingEvents";
 
 interface ComplianceStatusResponse {
   portal: string;
@@ -14,6 +15,7 @@ interface ComplianceStatusResponse {
 export default function App() {
   const { user, activePortal, bootstrapped, setSession, setActivePortal, markBootstrapped, clearSession } =
     useAuthStore();
+  const { connected: sseConnected, lastEvent } = useBankingEvents();
 
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
@@ -188,6 +190,16 @@ export default function App() {
             <span className="font-semibold text-white">DigiBank</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
               {user.role}
+            </span>
+            <span
+              className={`text-[11px] px-2 py-0.5 rounded-full border ${
+                sseConnected
+                  ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                  : "border-slate-700 bg-slate-900 text-slate-400"
+              }`}
+              title={lastEvent ? `Last event: ${lastEvent.eventType}` : "SSE stream status"}
+            >
+              {sseConnected ? "SSE Live" : "SSE Reconnecting"}
             </span>
           </div>
 

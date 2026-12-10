@@ -140,8 +140,23 @@ public class RiskScoringService {
     ) {
     }
 
-    @Transactional
-    public RiskEvaluationResult evaluateAndPersist(TransferRiskInput input) {
+    public record PreLockRiskDecision(
+            TransferRiskInput input,
+            double riskScore,
+            RiskBand decisionBand,
+            InferenceEngineType engine,
+            long latencyMicros,
+            int ruleVersion,
+            String modelVersion,
+            List<ReasonContribution> reasonCodes,
+            Map<String, Double> featureSnapshot
+    ) {
+    }
+
+    /**
+     * Evaluates hard policy rules, Redis velocity, and In-JVM ONNX inference BEFORE opening any DB lock.
+     */
+    public PreLockRiskDecision evaluatePreLock(TransferRiskInput input) {
         Account source = accountRepository.findById(input.sourceAccountId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Source account not found"));
         Account recipient = accountRepository.findById(input.recipientAccountId())
@@ -185,7 +200,22 @@ public class RiskScoringService {
         }
 
         List<ReasonContribution> topReasons = computeReasonCodes(manifest, features, engine);
-        List<Map<String, Object>> reasonPayload = topReasons.stream()
+        return new PreLockRiskDecision(
+                input,
+                score,
+                band,
+                engine,
+                latencyMicros,
+                activeRule.getRuleVersion(),
+                manifest != null ? manifest.modelVersion() : activeRule.getModelVersion(),
+                topReasons,
+                features
+        );
+    }
+
+    @Transactional
+    public RiskEvaluationResult persistAssessment(PreLockRiskDecision decision) {
+        List<Map<String, Object>> reasonPayload = decision.reasonCodes().stream()
                 .map(rc -> Map.<String, Object>of(
                         "feature", rc.feature(),
                         "label", rc.label(),
@@ -197,29 +227,34 @@ public class RiskScoringService {
 
         RiskAssessment saved = riskAssessmentRepository.save(new RiskAssessment(
                 UUID.randomUUID(),
-                input.transferId(),
-                input.sourceAccountId(),
-                manifest != null ? manifest.modelVersion() : activeRule.getModelVersion(),
-                activeRule.getRuleVersion(),
-                score,
-                band,
-                engine,
-                latencyMicros,
-                features,
+                decision.input().transferId(),
+                decision.input().sourceAccountId(),
+                decision.modelVersion(),
+                decision.ruleVersion(),
+                decision.riskScore(),
+                decision.decisionBand(),
+                decision.engine(),
+                decision.latencyMicros(),
+                decision.featureSnapshot(),
                 reasonPayload
         ));
 
         return new RiskEvaluationResult(
                 saved.getId(),
-                score,
-                band,
-                engine,
-                latencyMicros,
-                activeRule.getRuleVersion(),
-                saved.getModelVersion(),
-                topReasons,
-                features
+                decision.riskScore(),
+                decision.decisionBand(),
+                decision.engine(),
+                decision.latencyMicros(),
+                decision.ruleVersion(),
+                decision.modelVersion(),
+                decision.reasonCodes(),
+                decision.featureSnapshot()
         );
+    }
+
+    @Transactional
+    public RiskEvaluationResult evaluateAndPersist(TransferRiskInput input) {
+        return persistAssessment(evaluatePreLock(input));
     }
 
     @Transactional
