@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: digibank-postgres
+    environment:
+      POSTGRES_DB: digibank
+      POSTGRES_USER: digibank
+      POSTGRES_PASSWORD: digibank_dev_password
+    ports:
+      - "${DIGIBANK_PG_PORT:-55432}:5432"
+    volumes:
+      - digibank_pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U digibank -d digibank"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    container_name: digibank-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "${DIGIBANK_REDIS_PORT:-56379}:6379"
+    volumes:
+      - digibank_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  digibank_pgdata:
+  digibank_redisdata:

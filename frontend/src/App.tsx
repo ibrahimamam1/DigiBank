@@ -1,0 +1,261 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ShieldCheck, Landmark, LogOut, Lock, ArrowRightLeft } from "lucide-react";
+import { apiFetch, ApiClientError, refreshAccessToken, type AuthResponse } from "./lib/api";
+import { useAuthStore } from "./store/authStore";
+
+interface ComplianceStatusResponse {
+  portal: string;
+  officerEmail: string;
+  role: string;
+}
+
+export default function App() {
+  const { user, activePortal, bootstrapped, setSession, setActivePortal, markBootstrapped, clearSession } =
+    useAuthStore();
+
+  const [mode, setMode] = useState<"login" | "register">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    void refreshAccessToken().finally(() => {
+      markBootstrapped();
+    });
+  }, [markBootstrapped]);
+
+  const canAccessCompliance = user?.role === "COMPLIANCE_OFFICER" || user?.role === "ADMIN";
+
+  const complianceQuery = useQuery({
+    queryKey: ["compliance-status", user?.id],
+    queryFn: () => apiFetch<ComplianceStatusResponse>("/api/v1/compliance/status"),
+    enabled: Boolean(user && activePortal === "COMPLIANCE" && canAccessCompliance),
+  });
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setErrorMessage(null);
+    setSubmitting(true);
+    try {
+      const endpoint = mode === "login" ? "/api/v1/auth/login" : "/api/v1/auth/register";
+      const payload = mode === "login" ? { email, password } : { email, password, fullName };
+      const data = await apiFetch<AuthResponse>(endpoint, {
+        method: "POST",
+        body: JSON.stringify(payload),
+        skipAuthRefresh: true,
+      });
+      setSession(data.accessToken, data.user);
+      setPassword("");
+    } catch (err) {
+      if (err instanceof ApiClientError) {
+        setErrorMessage(`${err.message}${err.correlationId ? ` (ref: ${err.correlationId.slice(0, 8)})` : ""}`);
+      } else {
+        setErrorMessage("Unable to reach banking API");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleLogout() {
+    try {
+      await apiFetch<void>("/api/v1/auth/logout", { method: "POST", skipAuthRefresh: true });
+    } finally {
+      clearSession();
+    }
+  }
+
+  if (!bootstrapped) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-300">
+        Restoring encrypted session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4">
+        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-2xl">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <Landmark className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-xl font-semibold text-white tracking-tight">DigiBank Core</h1>
+              <p className="text-xs text-slate-400">Double-Entry Ledger &amp; Real-Time ML Risk</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800 mb-6">
+            <button
+              type="button"
+              onClick={() => {
+                setMode("login");
+                setErrorMessage(null);
+              }}
+              className={`py-2 text-sm font-medium rounded-lg transition ${
+                mode === "login" ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("register");
+                setErrorMessage(null);
+              }}
+              className={`py-2 text-sm font-medium rounded-lg transition ${
+                mode === "register" ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-white"
+              }`}
+            >
+              Open Account
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === "register" && (
+              <div>
+                <label className="block text-xs font-medium text-slate-300 mb-1.5">Full Name</label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Ada Lovelace"
+                  className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">Email Address</label>
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@digibank.dev"
+                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 8 characters"
+                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            {errorMessage && (
+              <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-300">
+                {errorMessage}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-semibold py-2.5 text-sm transition flex items-center justify-center gap-2"
+            >
+              <Lock className="h-4 w-4" />
+              {submitting ? "Authenticating..." : mode === "login" ? "Sign In Securely" : "Create Customer Identity"}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100">
+      <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <Landmark className="h-5 w-5 text-emerald-400" />
+            <span className="font-semibold text-white">DigiBank</span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+              {user.role}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3">
+            {canAccessCompliance && (
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-slate-950 border border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setActivePortal("CUSTOMER")}
+                  className={`px-3 py-1 text-xs font-medium rounded-md transition ${
+                    activePortal === "CUSTOMER" ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  Customer Portal
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActivePortal("COMPLIANCE")}
+                  className={`px-3 py-1 text-xs font-medium rounded-md transition ${
+                    activePortal === "COMPLIANCE" ? "bg-amber-400 text-slate-950" : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  Compliance Workbench
+                </button>
+              </div>
+            )}
+
+            <span className="text-xs text-slate-400 hidden sm:inline">{user.email}</span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 text-xs text-slate-200"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-6 py-10">
+        {activePortal === "COMPLIANCE" && canAccessCompliance ? (
+          <section className="rounded-2xl border border-amber-500/30 bg-slate-900/70 p-6">
+            <div className="flex items-center gap-2.5 text-amber-400 mb-3">
+              <ShieldCheck className="h-5 w-5" />
+              <h2 className="text-lg font-semibold">Compliance &amp; Fraud Operations Workbench</h2>
+            </div>
+            <p className="text-sm text-slate-300 mb-4">
+              RBAC-verified Back-Office shell. Live SSE fraud queue, ONNX attribution waterfalls, and ledger inspector arrive in Components 3–5.
+            </p>
+            <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 text-xs font-mono text-slate-300">
+              {complianceQuery.isLoading && "Verifying Compliance RBAC endpoint..."}
+              {complianceQuery.data && JSON.stringify(complianceQuery.data, null, 2)}
+              {complianceQuery.error && `Error: ${(complianceQuery.error as Error).message}`}
+            </div>
+          </section>
+        ) : (
+          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
+            <div className="flex items-center gap-2.5 text-emerald-400 mb-3">
+              <ArrowRightLeft className="h-5 w-5" />
+              <h2 className="text-lg font-semibold">Welcome, {user.fullName}</h2>
+            </div>
+            <p className="text-sm text-slate-300">
+              Identity, rotating HttpOnly refresh token family, Redis sliding-window rate limits, and append-only audit trail are active.
+              Next up in Component 2: Checking/Savings accounts, Virtual Debit Cards, and the Immutable Double-Entry Ledger.
+            </p>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
