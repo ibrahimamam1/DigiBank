@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ShieldCheck, Landmark, LogOut, Lock, ArrowRightLeft } from "lucide-react";
+import { ShieldCheck, Landmark, LogOut, Lock } from "lucide-react";
 import { apiFetch, ApiClientError, refreshAccessToken, type AuthResponse } from "./lib/api";
 import { useAuthStore } from "./store/authStore";
+import { CustomerPortal } from "./components/CustomerPortal";
 
 interface ComplianceStatusResponse {
   portal: string;
@@ -244,16 +245,7 @@ export default function App() {
             </div>
           </section>
         ) : (
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-            <div className="flex items-center gap-2.5 text-emerald-400 mb-3">
-              <ArrowRightLeft className="h-5 w-5" />
-              <h2 className="text-lg font-semibold">Welcome, {user.fullName}</h2>
-            </div>
-            <p className="text-sm text-slate-300">
-              Identity, rotating HttpOnly refresh token family, Redis sliding-window rate limits, and append-only audit trail are active.
-              Next up in Component 2: Checking/Savings accounts, Virtual Debit Cards, and the Immutable Double-Entry Ledger.
-            </p>
-          </section>
+          <CustomerPortal />
         )}
       </main>
     </div>

@@ -1,0 +1,606 @@
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  CreditCard,
+  Plus,
+  ArrowDownLeft,
+  ArrowUpRight,
+  Snowflake,
+  Globe,
+  ShoppingBag,
+  History,
+  ShieldAlert,
+} from "lucide-react";
+import { apiFetch, ApiClientError } from "../lib/api";
+import { formatMinorUnits, parseToMinorUnits } from "../lib/money";
+import type {
+  AccountSummary,
+  AccountType,
+  CardStatus,
+  CashMovementResponse,
+  LedgerLineItem,
+  LedgerPage,
+  VirtualCard,
+} from "../types/banking";
+
+export function CustomerPortal() {
+  const queryClient = useQueryClient();
+
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  const [cashMode, setCashMode] = useState<"DEPOSIT" | "WITHDRAWAL">("DEPOSIT");
+  const [cashAmount, setCashAmount] = useState("250.00");
+  const [cashDescription, setCashDescription] = useState("");
+  const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [cashFeedback, setCashFeedback] = useState<string | null>(null);
+
+  const [ledgerCursorStack, setLedgerCursorStack] = useState<string[]>([]);
+  const [olderLines, setOlderLines] = useState<LedgerLineItem[]>([]);
+
+  const accountsQuery = useQuery({
+    queryKey: ["accounts"],
+    queryFn: () => apiFetch<AccountSummary[]>("/api/v1/accounts"),
+  });
+
+  const cardsQuery = useQuery({
+    queryKey: ["cards"],
+    queryFn: () => apiFetch<VirtualCard[]>("/api/v1/cards"),
+  });
+
+  const accounts = accountsQuery.data ?? [];
+  const activeAccount =
+    accounts.find((a) => a.id === selectedAccountId) ?? accounts[0] ?? null;
+
+  const ledgerQuery = useQuery({
+    queryKey: ["ledger", activeAccount?.id],
+    queryFn: () => apiFetch<LedgerPage>(`/api/v1/accounts/${activeAccount!.id}/ledger?limit=15`),
+    enabled: Boolean(activeAccount?.id),
+  });
+
+  const openAccountMutation = useMutation({
+    mutationFn: (accountType: AccountType) =>
+      apiFetch<AccountSummary>("/api/v1/accounts", {
+        method: "POST",
+        body: JSON.stringify({ accountType, currency: "USD" }),
+      }),
+    onSuccess: (created) => {
+      setSelectedAccountId(created.id);
+      void queryClient.invalidateQueries({ queryKey: ["accounts"] });
+    },
+  });
+
+  const cashMutation = useMutation({
+    mutationFn: async () => {
+      if (!activeAccount) {
+        throw new Error("Select an account first");
+      }
+      const amountMinor = parseToMinorUnits(cashAmount, activeAccount.currency);
+      if (amountMinor === null) {
+        throw new Error("Enter a valid positive amount (max 2 decimals)");
+      }
+      const path = cashMode === "DEPOSIT" ? "/api/v1/deposits" : "/api/v1/withdrawals";
+      return apiFetch<CashMovementResponse>(path, {
+        method: "POST",
+        headers: { "Idempotency-Key": idempotencyKey },
+        body: JSON.stringify({
+          accountId: activeAccount.id,
+          amountMinor,
+          currency: activeAccount.currency,
+          description: cashDescription.trim() || undefined,
+        }),
+      });
+    },
+    onSuccess: (res) => {
+      setCashFeedback(
+        `${res.referenceType} posted (${formatMinorUnits(res.amountMinor, res.currency)}). Journal ${res.journalEntryId.slice(0, 8)}...`
+      );
+      setIdempotencyKey(crypto.randomUUID());
+      setCashDescription("");
+      setOlderLines([]);
+      setLedgerCursorStack([]);
+      void queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      void queryClient.invalidateQueries({ queryKey: ["ledger", activeAccount?.id] });
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError) {
+        setCashFeedback(`Error (${err.status}): ${err.message}`);
+      } else {
+        setCashFeedback((err as Error).message);
+      }
+    },
+  });
+
+  const issueCardMutation = useMutation({
+    mutationFn: (accountId: string) =>
+      apiFetch<VirtualCard>("/api/v1/cards", {
+        method: "POST",
+        body: JSON.stringify({ accountId, dailyLimitMinor: 250_000 }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["cards"] });
+    },
+  });
+
+  const updateCardMutation = useMutation({
+    mutationFn: (payload: {
+      cardId: string;
+      version: number;
+      status: CardStatus;
+      dailyLimitMinor: number;
+      onlineEnabled: boolean;
+      internationalEnabled: boolean;
+    }) =>
+      apiFetch<VirtualCard>(`/api/v1/cards/${payload.cardId}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          version: payload.version,
+          status: payload.status,
+          dailyLimitMinor: payload.dailyLimitMinor,
+          onlineEnabled: payload.onlineEnabled,
+          internationalEnabled: payload.internationalEnabled,
+        }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["cards"] });
+    },
+  });
+
+  function handleCashSubmit(event: FormEvent) {
+    event.preventDefault();
+    setCashFeedback(null);
+    cashMutation.mutate();
+  }
+
+  async function loadMoreLedger() {
+    if (!activeAccount) {
+      return;
+    }
+    const cursor = ledgerCursorStack.at(-1) ?? ledgerQuery.data?.nextCursor;
+    if (!cursor) {
+      return;
+    }
+    const page = await apiFetch<LedgerPage>(
+      `/api/v1/accounts/${activeAccount.id}/ledger?cursor=${encodeURIComponent(cursor)}&limit=15`
+    );
+    setOlderLines((prev) => [...prev, ...page.items]);
+    if (page.nextCursor) {
+      setLedgerCursorStack((prev) => [...prev, page.nextCursor!]);
+    } else {
+      setLedgerCursorStack([]);
+    }
+  }
+
+  const displayedLedgerLines = [...(ledgerQuery.data?.items ?? []), ...olderLines];
+  const hasMoreLedger =
+    olderLines.length > 0 ? ledgerCursorStack.length > 0 : Boolean(ledgerQuery.data?.hasMore);
+
+  return (
+    <div className="space-y-8">
+      {/* Accounts Overview */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-white">Accounts &amp; Ledger Balances</h2>
+            <p className="text-xs text-slate-400">
+              All amounts stored in 64-bit integer minor units; Available = Posted − Pending Holds.
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={openAccountMutation.isPending}
+              onClick={() => openAccountMutation.mutate("CHECKING")}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-3 py-1.5 text-xs font-semibold text-slate-950 transition"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Open Checking
+            </button>
+            <button
+              type="button"
+              disabled={openAccountMutation.isPending}
+              onClick={() => openAccountMutation.mutate("SAVINGS")}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 hover:border-slate-500 px-3 py-1.5 text-xs font-semibold text-slate-200 transition"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Open Savings
+            </button>
+          </div>
+        </div>
+
+        {accountsQuery.isLoading ? (
+          <div className="rounded-xl border border-slate-800 bg-slate-900/50 p-6 text-sm text-slate-400">
+            Loading accounts...
+          </div>
+        ) : accounts.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-8 text-center">
+            <p className="text-sm text-slate-300 mb-3">
+              No bank accounts yet. Open a Checking or Savings account to begin.
+            </p>
+            <button
+              type="button"
+              onClick={() => openAccountMutation.mutate("CHECKING")}
+              className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950"
+            >
+              Open Starter USD Checking
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {accounts.map((acc) => {
+              const selected = activeAccount?.id === acc.id;
+              return (
+                <button
+                  key={acc.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedAccountId(acc.id);
+                    setOlderLines([]);
+                    setLedgerCursorStack([]);
+                  }}
+                  className={`text-left rounded-2xl border p-5 transition ${
+                    selected
+                      ? "border-emerald-500/70 bg-slate-900 shadow-lg shadow-emerald-500/5"
+                      : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
+                      {acc.accountType}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-400">{acc.accountNumber}</span>
+                  </div>
+                  <div className="text-2xl font-bold text-white tabular-nums">
+                    {formatMinorUnits(acc.availableBalanceMinor, acc.currency)}
+                  </div>
+                  <div className="text-[11px] text-slate-400 mb-4">Available Balance ({acc.currency})</div>
+                  <div className="grid grid-cols-2 gap-2 pt-3 border-t border-slate-800 text-xs">
+                    <div>
+                      <span className="text-slate-500 block">Posted</span>
+                      <span className="text-slate-200 font-medium tabular-nums">
+                        {formatMinorUnits(acc.postedBalanceMinor, acc.currency)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block">Pending Holds</span>
+                      <span className="text-amber-300 font-medium tabular-nums">
+                        {formatMinorUnits(acc.pendingHoldsMinor, acc.currency)}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {activeAccount && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Cash Deposit / Withdrawal with Idempotency-Key */}
+          <section className="lg:col-span-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-semibold text-white">External Clearing Deposit / Withdrawal</h3>
+              <span className="text-[11px] font-mono text-slate-500">
+                Key: {idempotencyKey.slice(0, 8)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-950 border border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setCashMode("DEPOSIT");
+                  setIdempotencyKey(crypto.randomUUID());
+                  setCashFeedback(null);
+                }}
+                className={`py-1.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 ${
+                  cashMode === "DEPOSIT" ? "bg-emerald-500 text-slate-950" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <ArrowDownLeft className="h-3.5 w-3.5" />
+                Deposit
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCashMode("WITHDRAWAL");
+                  setIdempotencyKey(crypto.randomUUID());
+                  setCashFeedback(null);
+                }}
+                className={`py-1.5 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 ${
+                  cashMode === "WITHDRAWAL" ? "bg-amber-400 text-slate-950" : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <ArrowUpRight className="h-3.5 w-3.5" />
+                Withdraw
+              </button>
+            </div>
+
+            <form onSubmit={handleCashSubmit} className="space-y-3">
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">
+                  Amount ({activeAccount.currency})
+                </label>
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  required
+                  value={cashAmount}
+                  onChange={(e) => {
+                    setCashAmount(e.target.value);
+                    setIdempotencyKey(crypto.randomUUID());
+                  }}
+                  className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs text-slate-400 mb-1">Memo (optional)</label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={cashDescription}
+                  onChange={(e) => {
+                    setCashDescription(e.target.value);
+                    setIdempotencyKey(crypto.randomUUID());
+                  }}
+                  placeholder={cashMode === "DEPOSIT" ? "Payroll ACH funding" : "External bank pull"}
+                  className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              {cashFeedback && (
+                <div className="rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-200">
+                  {cashFeedback}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={cashMutation.isPending}
+                className="w-full rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 py-2 text-xs font-semibold text-slate-950 transition"
+              >
+                {cashMutation.isPending
+                  ? "Posting Double-Entry Ledger..."
+                  : cashMode === "DEPOSIT"
+                    ? `Post Deposit to ${activeAccount.accountNumber}`
+                    : `Post Withdrawal from ${activeAccount.accountNumber}`}
+              </button>
+            </form>
+          </section>
+
+          {/* Virtual Debit Cards Panel */}
+          <section className="lg:col-span-7 rounded-2xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CreditCard className="h-4 w-4 text-emerald-400" />
+                <h3 className="text-base font-semibold text-white">Virtual Debit Cards</h3>
+              </div>
+              {activeAccount.accountType === "CHECKING" && (
+                <button
+                  type="button"
+                  disabled={issueCardMutation.isPending}
+                  onClick={() => issueCardMutation.mutate(activeAccount.id)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 px-3 py-1.5 text-xs font-semibold text-emerald-300"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Issue Virtual Card
+                </button>
+              )}
+            </div>
+
+            {updateCardMutation.isError && (
+              <div className="flex items-center gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                {(updateCardMutation.error as Error).message}
+              </div>
+            )}
+
+            {(cardsQuery.data ?? []).length === 0 ? (
+              <p className="text-xs text-slate-400 py-6 text-center border border-dashed border-slate-800 rounded-xl">
+                No virtual cards issued yet. Select a Checking account and click &ldquo;Issue Virtual Card&rdquo;.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {(cardsQuery.data ?? []).map((card) => {
+                  const isFrozen = card.status === "FROZEN";
+                  return (
+                    <div
+                      key={card.id}
+                      className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 space-y-4"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-mono text-sm font-semibold text-white">{card.maskedPan}</div>
+                          <div className="text-[11px] text-slate-400">
+                            Exp {String(card.expiryMonth).padStart(2, "0")}/{card.expiryYear} · v{card.version}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={updateCardMutation.isPending}
+                          onClick={() =>
+                            updateCardMutation.mutate({
+                              cardId: card.id,
+                              version: card.version,
+                              status: isFrozen ? "ACTIVE" : "FROZEN",
+                              dailyLimitMinor: card.dailyLimitMinor,
+                              onlineEnabled: card.onlineEnabled,
+                              internationalEnabled: card.internationalEnabled,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                            isFrozen
+                              ? "bg-sky-500/20 text-sky-300 border border-sky-500/40"
+                              : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                          }`}
+                        >
+                          <Snowflake className="h-3.5 w-3.5" />
+                          {isFrozen ? "Frozen (Click to Unfreeze)" : "Active (Freeze Card)"}
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <div className="flex justify-between text-xs">
+                          <span className="text-slate-400">Daily Spend Cap</span>
+                          <span className="text-white font-semibold tabular-nums">
+                            {formatMinorUnits(card.dailyLimitMinor, "USD")}
+                          </span>
+                        </div>
+                        <input
+                          type="range"
+                          min={10_000}
+                          max={1_000_000}
+                          step={10_000}
+                          value={card.dailyLimitMinor}
+                          onChange={(e) =>
+                            updateCardMutation.mutate({
+                              cardId: card.id,
+                              version: card.version,
+                              status: card.status,
+                              dailyLimitMinor: Number(e.target.value),
+                              onlineEnabled: card.onlineEnabled,
+                              internationalEnabled: card.internationalEnabled,
+                            })
+                          }
+                          className="w-full accent-emerald-500"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap gap-3 pt-1">
+                        <button
+                          type="button"
+                          disabled={updateCardMutation.isPending}
+                          onClick={() =>
+                            updateCardMutation.mutate({
+                              cardId: card.id,
+                              version: card.version,
+                              status: card.status,
+                              dailyLimitMinor: card.dailyLimitMinor,
+                              onlineEnabled: !card.onlineEnabled,
+                              internationalEnabled: card.internationalEnabled,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
+                            card.onlineEnabled
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                              : "border-slate-700 bg-slate-900 text-slate-400"
+                          }`}
+                        >
+                          <ShoppingBag className="h-3.5 w-3.5" />
+                          Online: {card.onlineEnabled ? "ON" : "OFF"}
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={updateCardMutation.isPending}
+                          onClick={() =>
+                            updateCardMutation.mutate({
+                              cardId: card.id,
+                              version: card.version,
+                              status: card.status,
+                              dailyLimitMinor: card.dailyLimitMinor,
+                              onlineEnabled: card.onlineEnabled,
+                              internationalEnabled: !card.internationalEnabled,
+                            })
+                          }
+                          className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs ${
+                            card.internationalEnabled
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                              : "border-slate-700 bg-slate-900 text-slate-400"
+                          }`}
+                        >
+                          <Globe className="h-3.5 w-3.5" />
+                          International: {card.internationalEnabled ? "ON" : "OFF"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Cursor-Paginated Double-Entry Transaction Ledger */}
+      {activeAccount && (
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <History className="h-4 w-4 text-emerald-400" />
+              <h3 className="text-base font-semibold text-white">
+                Immutable Double-Entry Ledger — {activeAccount.accountNumber}
+              </h3>
+            </div>
+            <span className="text-xs text-slate-400">Keyset cursor paginated</span>
+          </div>
+
+          {displayedLedgerLines.length === 0 ? (
+            <p className="text-xs text-slate-400 py-6 text-center">
+              No ledger postings yet for this account. Post a deposit above to inspect debit/credit legs.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-800 text-slate-400">
+                    <th className="py-2.5 pr-4">Timestamp</th>
+                    <th className="py-2.5 pr-4">Type</th>
+                    <th className="py-2.5 pr-4">Description</th>
+                    <th className="py-2.5 pr-4">Direction</th>
+                    <th className="py-2.5 pr-4 text-right">Amount</th>
+                    <th className="py-2.5 text-right">Balance After</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/70">
+                  {displayedLedgerLines.map((line) => (
+                    <tr key={line.id} className="hover:bg-slate-800/30">
+                      <td className="py-2.5 pr-4 text-slate-400 whitespace-nowrap">
+                        {new Date(line.createdAt).toLocaleString()}
+                      </td>
+                      <td className="py-2.5 pr-4 font-mono text-slate-300">{line.referenceType}</td>
+                      <td className="py-2.5 pr-4 text-slate-200">{line.description}</td>
+                      <td className="py-2.5 pr-4">
+                        <span
+                          className={`px-2 py-0.5 rounded-full font-semibold ${
+                            line.direction === "CREDIT"
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : "bg-rose-500/15 text-rose-300"
+                          }`}
+                        >
+                          {line.direction}
+                        </span>
+                      </td>
+                      <td
+                        className={`py-2.5 pr-4 text-right font-semibold tabular-nums ${
+                          line.direction === "CREDIT" ? "text-emerald-300" : "text-rose-300"
+                        }`}
+                      >
+                        {line.direction === "CREDIT" ? "+" : "-"}
+                        {formatMinorUnits(line.amountMinor, line.currency)}
+                      </td>
+                      <td className="py-2.5 text-right font-medium text-white tabular-nums">
+                        {formatMinorUnits(line.balanceAfterMinor, line.currency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {hasMoreLedger && (
+            <div className="pt-2 flex justify-center">
+              <button
+                type="button"
+                onClick={() => void loadMoreLedger()}
+                className="rounded-lg border border-slate-700 hover:border-slate-500 px-4 py-1.5 text-xs text-slate-200"
+              >
+                Load Older Entries
+              </button>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

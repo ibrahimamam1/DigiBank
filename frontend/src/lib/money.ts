@@ -34,3 +34,24 @@ export function formatMinorUnits(amountMinor: number, currency: string = "USD"):
   const fraction = String(abs % divisor).padStart(decimals, "0");
   return `${negative ? "-" : ""}${symbol}${whole.toLocaleString("en-US")}.${fraction}`;
 }
+
+/**
+ * Parses a decimal string like "125.50" into exact integer minor units (12550) without float math.
+ */
+export function parseToMinorUnits(input: string, currency: string = "USD"): number | null {
+  const trimmed = input.trim();
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+    return null;
+  }
+  const decimals = CURRENCY_DECIMALS[currency.toUpperCase()] ?? 2;
+  const [wholePart, fracPart = ""] = trimmed.split(".");
+  if (fracPart.length > decimals) {
+    return null;
+  }
+  const paddedFrac = fracPart.padEnd(decimals, "0");
+  const minor = Number.parseInt(wholePart + paddedFrac, 10);
+  if (!Number.isSafeInteger(minor) || minor <= 0) {
+    return null;
+  }
+  return minor;
+}
