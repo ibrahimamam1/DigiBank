@@ -10,7 +10,7 @@ A dual-portal digital banking platform built around an **immutable double-entry 
 flowchart LR
     React["React 19.3 + Vite + ECharts<br/>(Customer Portal &amp; Compliance Workbench)"] -->|REST + Idempotency-Key + JWT| API["Spring Boot 4.2 Modular Monolith<br/>(Java 21 Virtual Threads, 512MB RAM)"]
     API -->|EventStream SSE| React
-    API -->|Pre-Lock Velocity Lua| Redis["Redis 8 / Upstash<br/>(Velocity Windows, Rate Limits, Pub/Sub)"]
+    API -->|Pre-Lock Velocity Lua| Redis["Redis 8 / Aiven Valkey<br/>(Velocity Windows, Rate Limits, Pub/Sub)"]
     API -->|In-JVM Scoring < 1ms warm| ONNX["ONNX Runtime Java 1.32<br/>(LightGBM fraud_model.onnx)"]
     API -->|Sorted-UUID FOR UPDATE + ACID| PG["PostgreSQL 18 / Neon<br/>(Double-Entry Ledger, Outbox, Flyway)"]
     Outbox["Transactional Outbox Relay<br/>(SKIP LOCKED)"] -->|Updates Velocity &amp; Fans Out| Redis
@@ -111,9 +111,11 @@ DigiBank is pre-configured to fit inside free-tier limits (**512 MB RAM** backen
    - `POSTGRES_USER=<neon-user>`
    - `POSTGRES_PASSWORD=<neon-password>`
 
-### 2. Redis — **Upstash** ($0 Free Tier, No Credit Card)
-1. Create a free Upstash Redis database.
-2. Copy the TLS Redis URL (`rediss://default:<password>@<endpoint>:6379`) as `REDIS_URL`.
+### 2. Redis / Valkey — **Aiven for Valkey** (Recommended) or **Redis Cloud** ($0 Free Tier, No Credit Card)
+Any Redis-protocol TLS URL works via `REDIS_URL` (no code changes needed):
+- **Aiven for Valkey (Free Plan — Recommended)**: 1 GB RAM, built-in TLS, no credit card, and no monthly command cap (supports all Lua velocity/rate-limit scripts and Pub/Sub). Create a Free Valkey service on Aiven and copy the Service URI (`rediss://default:<password>@<host>:<port>`) as `REDIS_URL`.
+- **Redis Cloud (Free Essentials)**: 30 MB RAM, up to 30 connections, no credit card. Copy the connection endpoint with username/password as `redis://default:<password>@<host>:<port>` into `REDIS_URL`.
+- **Upstash**: Also works (`rediss://default:<password>@<endpoint>:6379`) if your account still has its 1 free DB slot available.
 
 ### 3. Backend API — **Render** ($0 Free Docker Web Service, 512 MB RAM, No Credit Card)
 1. Connect your GitHub repo on Render and deploy using [`infra/render.yaml`](infra/render.yaml) (or create a Docker Web Service pointing to `backend/Dockerfile` with Docker Context `backend`).
