@@ -1,16 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { ShieldCheck, Landmark, LogOut, Lock } from "lucide-react";
+import { Landmark, LogOut, Lock } from "lucide-react";
 import { apiFetch, ApiClientError, refreshAccessToken, type AuthResponse } from "./lib/api";
 import { useAuthStore } from "./store/authStore";
 import { CustomerPortal } from "./components/CustomerPortal";
+import { ComplianceWorkbench } from "./components/ComplianceWorkbench";
 import { useBankingEvents } from "./hooks/useBankingEvents";
-
-interface ComplianceStatusResponse {
-  portal: string;
-  officerEmail: string;
-  role: string;
-}
 
 export default function App() {
   const { user, activePortal, bootstrapped, setSession, setActivePortal, markBootstrapped, clearSession } =
@@ -31,12 +25,6 @@ export default function App() {
   }, [markBootstrapped]);
 
   const canAccessCompliance = user?.role === "COMPLIANCE_OFFICER" || user?.role === "ADMIN";
-
-  const complianceQuery = useQuery({
-    queryKey: ["compliance-status", user?.id],
-    queryFn: () => apiFetch<ComplianceStatusResponse>("/api/v1/compliance/status"),
-    enabled: Boolean(user && activePortal === "COMPLIANCE" && canAccessCompliance),
-  });
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -242,20 +230,7 @@ export default function App() {
 
       <main className="max-w-6xl mx-auto px-6 py-10">
         {activePortal === "COMPLIANCE" && canAccessCompliance ? (
-          <section className="rounded-2xl border border-amber-500/30 bg-slate-900/70 p-6">
-            <div className="flex items-center gap-2.5 text-amber-400 mb-3">
-              <ShieldCheck className="h-5 w-5" />
-              <h2 className="text-lg font-semibold">Compliance &amp; Fraud Operations Workbench</h2>
-            </div>
-            <p className="text-sm text-slate-300 mb-4">
-              RBAC-verified Back-Office shell. Live SSE fraud queue, ONNX attribution waterfalls, and ledger inspector arrive in Components 3–5.
-            </p>
-            <div className="rounded-xl bg-slate-950 border border-slate-800 p-4 text-xs font-mono text-slate-300">
-              {complianceQuery.isLoading && "Verifying Compliance RBAC endpoint..."}
-              {complianceQuery.data && JSON.stringify(complianceQuery.data, null, 2)}
-              {complianceQuery.error && `Error: ${(complianceQuery.error as Error).message}`}
-            </div>
-          </section>
+          <ComplianceWorkbench lastEvent={lastEvent} />
         ) : (
           <CustomerPortal />
         )}

@@ -71,6 +71,122 @@ export interface DomainEventEnvelope {
   payload: Record<string, unknown>;
 }
 
+export type ComplianceCaseStatus = "OPEN" | "APPROVED" | "REJECTED";
+
+export interface ComplianceCaseSummary {
+  caseId: string;
+  transferId: string;
+  status: ComplianceCaseStatus;
+  version: number;
+  amountMinor: number;
+  currency: string;
+  sourceAccountNumber: string;
+  recipientAccountNumber: string;
+  senderEmail: string;
+  riskScore: number;
+  riskBand: RiskBand;
+  inferenceEngine: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface LinkedEntitySummary {
+  priorTransfersBetweenPair: number;
+  distinctSendersToRecipient30d: number;
+  senderTransfersLast24h: number;
+  senderVolumeLast24hMinor: number;
+}
+
+export interface ComplianceCaseDetail {
+  caseId: string;
+  status: ComplianceCaseStatus;
+  version: number;
+  verdictRationale: string | null;
+  assignedOfficerId: string | null;
+  resolvedAt: string | null;
+  transferId: string;
+  transferStatus: TransferStatus;
+  amountMinor: number;
+  currency: string;
+  category: string;
+  description: string;
+  sourceAccountNumber: string;
+  recipientAccountNumber: string;
+  senderEmail: string;
+  senderName: string;
+  journalEntryId: string | null;
+  riskScore: number;
+  riskBand: RiskBand;
+  inferenceEngine: string;
+  inferenceLatencyMicros: number;
+  modelVersion: string;
+  ruleVersion: number;
+  reasonCodes: ReasonContribution[];
+  featureSnapshot: Record<string, number>;
+  linkedEntities: LinkedEntitySummary;
+  createdAt: string;
+}
+
+export interface InspectorLedgerLeg {
+  lineId: string;
+  accountId: string;
+  accountNumber: string;
+  accountCategory: AccountCategory | null;
+  direction: LedgerDirection;
+  amountMinor: number;
+  currency: string;
+  balanceAfterMinor: number;
+}
+
+export interface InspectorAuditEntry {
+  id: string;
+  actionType: string;
+  actorRole: string | null;
+  correlationId: string;
+  afterState: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface InspectorJournalEntry {
+  journalEntryId: string;
+  referenceType: string;
+  referenceId: string | null;
+  description: string;
+  reversesEntryId: string | null;
+  transferId: string | null;
+  transferStatus: TransferStatus | null;
+  createdAt: string;
+  legs: InspectorLedgerLeg[];
+  auditTrail: InspectorAuditEntry[];
+}
+
+export interface ReconciliationRun {
+  id: string;
+  triggeredBy: string;
+  status: "HEALTHY" | "DISCREPANCY_DETECTED";
+  journalEntriesChecked: number;
+  unbalancedJournalsCount: number;
+  currencyImbalanceCount: number;
+  accountBalanceMismatches: number;
+  details: Record<string, string>;
+  executedAt: string;
+}
+
+export interface RiskSummaryResponse {
+  onnxHealthy: boolean;
+  modelVersion: string;
+  activeRule: {
+    ruleVersion: number;
+    mediumThreshold: number;
+    highThreshold: number;
+  };
+  psi: {
+    status: string;
+    psiValue: number;
+    sampleSize: number;
+  };
+}
+
 export interface AccountSummary {
   id: string;
   accountNumber: string;
