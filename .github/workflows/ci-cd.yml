@@ -1,15 +1,14 @@
-# Place at: .github/workflows/ci-cd.yml
 name: CI/CD
-
+ 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
-
+ 
 env:
   REGISTRY: ghcr.io
-
+ 
 jobs:
   backend-test:
     runs-on: ubuntu-latest
@@ -45,7 +44,7 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: digibank
           SPRING_DATA_REDIS_HOST: localhost
         run: mvn -B verify
-
+ 
   frontend-test:
     runs-on: ubuntu-latest
     steps:
@@ -62,7 +61,7 @@ jobs:
           npm run lint --if-present
           npm test --if-present
           npm run build
-
+ 
   ml-test:
     runs-on: ubuntu-latest
     steps:
@@ -77,7 +76,7 @@ jobs:
         run: |
           pip install -r requirements.txt pytest
           python -m pytest tests
-
+ 
   docker-build:
     # Runs on PRs too (build only), pushes images only on main
     needs: [backend-test, frontend-test, ml-test]
@@ -105,11 +104,11 @@ jobs:
           context: ./${{ matrix.service }}
           push: ${{ github.event_name == 'push' }}
           tags: |
-            ${{ env.REGISTRY }}/${{ github.repository }}-${{ matrix.service }}:latest
-            ${{ env.REGISTRY }}/${{ github.repository }}-${{ matrix.service }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
-
+ 
   deploy:
     # Stays skipped until you create the repo variable DEPLOY_ENABLED=true
     needs: docker-build
