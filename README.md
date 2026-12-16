@@ -1,5 +1,9 @@
 # DigiBank — Production-Grade Online Banking & Real-Time ML Fraud Platform
 
+![CI](https://github.com/ibrahimamam1/DigiBank/actions/workflows/ci-cd.yml/badge.svg)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-6DB33F?style=flat&logo=springboot&logoColor=white)
+![React](https://img.shields.io/badge/React-19.3.1-61DAFB?style=flat&logo=react&logoColor=black)
+
 A dual-portal digital banking platform built around an **immutable double-entry accounting ledger**, **deadlock-free deterministic row locking**, **PostgreSQL ACID idempotency**, **in-JVM ONNX Runtime fraud scoring (<20 ms)**, **real-time Redis velocity & SSE fan-out**, and **automated cash-flow intelligence**
 ---
 
