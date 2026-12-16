@@ -1,11 +1,26 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Landmark, LogOut, Lock, Sparkles } from "lucide-react";
+import { AlertTriangle, Landmark, LogOut, Lock, Sparkles } from "lucide-react";
 import { apiFetch, ApiClientError, refreshAccessToken, type AuthResponse } from "./lib/api";
 import { useAuthStore, type UserRole } from "./store/authStore";
 import { CustomerPortal } from "./components/CustomerPortal";
 import { ComplianceWorkbench } from "./components/ComplianceWorkbench";
 import { DemoSimulatorDrawer } from "./components/DemoSimulatorDrawer";
 import { useBankingEvents } from "./hooks/useBankingEvents";
+
+function DemoNoticeBanner() {
+  return (
+    <div
+      role="status"
+      className="w-full border-b border-amber-400/40 bg-amber-500/15 px-4 py-2.5 text-center text-xs sm:text-sm font-medium text-amber-200 flex items-center justify-center gap-2"
+    >
+      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
+      <span>
+        <strong className="font-semibold text-amber-100">Demo Project:</strong> This is a simulated portfolio
+        application, not a real bank. Do not enter real credentials or personal banking data.
+      </span>
+    </div>
+  );
+}
 
 export default function App() {
   const { user, activePortal, bootstrapped, setSession, setActivePortal, markBootstrapped, clearSession } =
@@ -87,8 +102,10 @@ export default function App() {
 
   if (!user) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center px-4">
-        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-2xl">
+      <div className="min-h-screen bg-slate-950 flex flex-col">
+        <DemoNoticeBanner />
+        <div className="flex-1 flex items-center justify-center px-4 py-8">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900/80 p-8 shadow-2xl">
           <div className="flex items-center gap-3 mb-6">
             <div className="h-10 w-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
               <Landmark className="h-5 w-5" />
@@ -208,12 +225,14 @@ export default function App() {
             </div>
           </div>
         </div>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
+      <DemoNoticeBanner />
       <header className="border-b border-slate-800 bg-slate-900/60 backdrop-blur">
         <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">

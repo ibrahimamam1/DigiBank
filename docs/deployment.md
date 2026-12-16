@@ -2,7 +2,7 @@
 
 How DigiBank is built, deployed and operated in production, with the procedures needed to set it up from scratch, deploy, roll back and troubleshoot.
 
-Live instance: <https://digibank-ibra.duckdns.org>
+Live instance: <https://digibank.site>
 
 Server-side files referenced below live in [`infra/vps/`](../infra/vps/): `server-setup.sh`, `docker-compose.prod.yml` and `nginx-digibank.conf`.
 
@@ -25,7 +25,7 @@ flowchart LR
 | PostgreSQL | Neon (managed) | Ledger and application data |
 | Redis (Valkey) | Aiven (managed) | Sliding-window features for fraud scoring |
 | Images | GitHub Container Registry | `ghcr.io/ibrahimamam1/digibank-backend` and `-frontend` |
-| DNS | DuckDNS | `digibank-ibra.duckdns.org` points to the server's Elastic IP |
+| DNS | Domain registrar (or Cloudflare) | `digibank.site` and `www.digibank.site` (A records) point to the server's Elastic IP |
 
 Only ports 22, 80 and 443 are reachable from the internet. The frontend container listens on `127.0.0.1:8080` only, and the backend has no published port: it is reachable only from the frontend container over the Docker network.
 
@@ -57,7 +57,7 @@ The pipeline updates the images but does **not** copy `docker-compose.prod.yml` 
 - AWS EC2 instance, Ubuntu 24.04 LTS (x86_64), `t3.small` (2 GB RAM), 20 GiB gp3 volume
 - Elastic IP attached to the instance, so the address survives restarts
 - Security group inbound rules: 22 (SSH), 80 (HTTP), 443 (HTTPS)
-- A DNS name pointing to the Elastic IP (A record)
+- A domain name with A records (`@` and `www`) pointing to the Elastic IP
 
 The same procedure works on any Ubuntu VPS (Contabo, Hetzner, ...).
 
@@ -129,7 +129,7 @@ As `deploy`, in `/opt/digibank`:
 
 ### 4.5 Nginx and HTTPS
 
-Install the site configuration (replace the domain if it differs), then request the certificate:
+Install the site configuration (it uses `digibank.site`; replace the domain if yours differs), then request the certificate:
 
 ```bash
 sudo cp nginx-digibank.conf /etc/nginx/sites-available/digibank
@@ -137,7 +137,7 @@ sudo ln -sf /etc/nginx/sites-available/digibank /etc/nginx/sites-enabled/digiban
 sudo rm -f /etc/nginx/sites-enabled/default
 ```
 
-On the very first install, the certificate files do not exist yet, so Nginx cannot load the final configuration. Issue the certificate first with a plain port-80 server block (`server_name <domain>;` proxying to `127.0.0.1:8080`), run `sudo certbot --nginx -d <domain>`, and then replace the file with `nginx-digibank.conf`:
+On the very first install, the certificate files do not exist yet, so Nginx cannot load the final configuration. Issue the certificate first with a plain port-80 server block (`server_name <domain> www.<domain>;` proxying to `127.0.0.1:8080`), run `sudo certbot certonly --nginx -d <domain> -d www.<domain>`, and then replace the file with `nginx-digibank.conf`:
 
 ```bash
 sudo nginx -t && sudo systemctl reload nginx
@@ -158,6 +158,18 @@ scp -i deploy_key infra/vps/docker-compose.prod.yml deploy@<server-ip>:/opt/digi
 ssh -i deploy_key deploy@<server-ip> \
   "cd /opt/digibank && docker compose -f docker-compose.prod.yml up -d --remove-orphans"
 ```
+
+### 4.7 Changing the domain name
+
+1. Create the A records (`@` and `www`) for the new domain pointing to the Elastic IP, and check them with `getent hosts <new-domain>`.
+2. Point the current Nginx site to the new name, reload, and issue the certificate:
+   ```bash
+   sudo sed -i -E 's/^(\s*server_name\s+).*;/\1<new-domain> www.<new-domain>;/' /etc/nginx/sites-available/digibank
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo certbot certonly --nginx -d <new-domain> -d www.<new-domain>
+   ```
+3. Replace the site file with the updated `nginx-digibank.conf` (certificate paths use `/etc/letsencrypt/live/<new-domain>/`), then `sudo nginx -t && sudo systemctl reload nginx`.
+4. Check `https://<new-domain>` in the browser, then remove the old DNS record and, later, the old certificate (`sudo certbot delete --cert-name <old-domain>`).
 
 ## 5. Configuration
 
