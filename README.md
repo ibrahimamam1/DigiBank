@@ -107,3 +107,9 @@ Drives 20 transfers/sec on a single hot sender-recipient account pair (`Alice ->
 - **DB Lock + Settlement Transaction (`digibank_transfers_db_lock_settlement_duration_seconds`, `n=891`)**: `avg 122.66 ms`, `max 792.42 ms`
 - **Container Memory (after 3 burst runs)**: `456.5 MiB / 512 MiB` | **Reconciliation Discrepancies**: `0` (`digibank_reconciliation_discrepancies`)
 
+---
+
+## Deployment
+
+See the [Deployment Guide](docs/deployment.md) for production architecture, CI/CD workflow, server setup, deployment, rollback, and troubleshooting procedures.
+

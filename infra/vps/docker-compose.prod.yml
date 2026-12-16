@@ -1,0 +1,25 @@
+# Goes in /opt/digibank/ on the VPS, next to a .env file (never commit the .env)
+# Database (Neon) and Redis (Aiven Valkey) are external: their connection
+# settings come from .env (POSTGRES_URL, POSTGRES_USER, POSTGRES_PASSWORD, REDIS_URL, ...)
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  backend:
+    image: ghcr.io/ibrahimamam1/digibank-backend:latest
+    restart: unless-stopped
+    env_file: .env
+    logging: *default-logging
+    # no published port: only the frontend container reaches it (backend:8080)
+
+  frontend:
+    image: ghcr.io/ibrahimamam1/digibank-frontend:latest
+    restart: unless-stopped
+    depends_on:
+      - backend
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:8080:80"     # only reachable from the host's Nginx
