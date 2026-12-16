@@ -1,34 +1,18 @@
+# Place at: .github/workflows/ci-cd.yml
 name: CI/CD
- 
+
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
- 
+
 env:
   REGISTRY: ghcr.io
- 
+
 jobs:
   backend-test:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: digibank
-          POSTGRES_USER: digibank
-          POSTGRES_PASSWORD: digibank
-        ports: ["5432:5432"]
-        options: >-
-          --health-cmd "pg_isready -U digibank"
-          --health-interval 5s --health-timeout 5s --health-retries 10
-      redis:
-        image: redis:7
-        ports: ["6379:6379"]
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -38,13 +22,10 @@ jobs:
           cache: maven
       - name: Build, checkstyle and tests
         working-directory: backend
-        env:
-          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/digibank
-          SPRING_DATASOURCE_USERNAME: digibank
-          SPRING_DATASOURCE_PASSWORD: digibank
-          SPRING_DATA_REDIS_HOST: localhost
+        # Integration tests start their own Postgres and Redis with Testcontainers
+        # (Docker is available on GitHub-hosted runners), so no service containers here.
         run: mvn -B verify
- 
+
   frontend-test:
     runs-on: ubuntu-latest
     steps:
@@ -61,7 +42,7 @@ jobs:
           npm run lint --if-present
           npm test --if-present
           npm run build
- 
+
   ml-test:
     runs-on: ubuntu-latest
     steps:
@@ -76,7 +57,7 @@ jobs:
         run: |
           pip install -r requirements.txt pytest
           python -m pytest tests
- 
+
   docker-build:
     # Runs on PRs too (build only), pushes images only on main
     needs: [backend-test, frontend-test, ml-test]
@@ -108,7 +89,7 @@ jobs:
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ github.sha }}
           cache-from: type=gha,scope=${{ matrix.service }}
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
- 
+
   deploy:
     # Stays skipped until you create the repo variable DEPLOY_ENABLED=true
     needs: docker-build
