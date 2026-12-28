@@ -236,9 +236,6 @@ export function CustomerPortal() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-white">Accounts &amp; Ledger Balances</h2>
-            <p className="text-xs text-slate-400">
-              All amounts stored in 64-bit integer minor units; Available = Posted − Pending Holds.
-            </p>
           </div>
           <div className="flex items-center gap-2">
             <button
