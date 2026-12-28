@@ -40,21 +40,21 @@ export function SpendAnalyticsPanel({ account }: SpendAnalyticsPanelProps) {
     const fc = data.forecastSeries;
     const allDates = [...hist.map((p) => p.date), ...fc.map((p) => p.date)];
     const histLen = hist.length;
-    const lastHistValue = histLen > 0 ? hist[histLen - 1].balanceMinor / 100 : 0;
+    const lastHistValue = histLen > 0 ? hist[histLen - 1].balanceMinor : 0;
 
-    const histSeries = [...hist.map((p) => p.balanceMinor / 100), ...fc.map(() => null)];
+    const histSeries = [...hist.map((p) => p.balanceMinor), ...fc.map(() => null)];
     // Bridge forecast seamlessly from the final historical balance point
     const forecastP50 = [
       ...hist.map((_, i) => (i === histLen - 1 ? lastHistValue : null)),
-      ...fc.map((p) => p.projectedBalanceMinor / 100),
+      ...fc.map((p) => p.projectedBalanceMinor),
     ];
     const bandBase = [
       ...hist.map((_, i) => (i === histLen - 1 ? lastHistValue : null)),
-      ...fc.map((p) => p.lowerBoundMinor / 100),
+      ...fc.map((p) => p.lowerBoundMinor),
     ];
     const bandSpan = [
       ...hist.map((_, i) => (i === histLen - 1 ? 0 : null)),
-      ...fc.map((p) => Math.max(0, (p.upperBoundMinor - p.lowerBoundMinor) / 100)),
+      ...fc.map((p) => Math.max(0, p.upperBoundMinor - p.lowerBoundMinor)),
     ];
 
     const billMarkers = data.recurringBills
@@ -65,7 +65,7 @@ export function SpendAnalyticsPanel({ account }: SpendAnalyticsPanelProps) {
         }
         return {
           name: bill.merchantLabel,
-          coord: [bill.nextDueDate, fc[idx].projectedBalanceMinor / 100],
+          coord: [bill.nextDueDate, fc[idx].projectedBalanceMinor],
           value: `-${formatMinorUnits(bill.expectedAmountMinor, data.currency)}`,
         };
       })
@@ -98,7 +98,7 @@ export function SpendAnalyticsPanel({ account }: SpendAnalyticsPanelProps) {
         axisLabel: {
           color: "#94a3b8",
           fontSize: 10,
-          formatter: (val: number) => `$${val.toLocaleString()}`,
+          formatter: (val: number) => formatMinorUnits(val, data.currency),
         },
         splitLine: { lineStyle: { color: "#1e293b" } },
       },
