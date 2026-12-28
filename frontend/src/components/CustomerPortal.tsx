@@ -1,4 +1,4 @@
-import { Fragment, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CreditCard,
@@ -14,6 +14,8 @@ import {
   ChevronDown,
   ChevronRight,
   AlertTriangle,
+  MoreVertical,
+  Trash2,
 } from "lucide-react";
 import { apiFetch, ApiClientError } from "../lib/api";
 import { formatMinorUnits, parseToMinorUnits } from "../lib/money";
@@ -48,6 +50,32 @@ export function CustomerPortal() {
   const [expandedJournalId, setExpandedJournalId] = useState<string | null>(null);
   const [drawerData, setDrawerData] = useState<Record<string, SettlementDrawerResponse>>({});
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [openMenuAccountId, setOpenMenuAccountId] = useState<string | null>(null);
+  const [accountToDelete, setAccountToDelete] = useState<AccountSummary | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openMenuAccountId) {
+      return;
+    }
+    function handleCloseMenu(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      if (!target?.closest("[data-account-menu]")) {
+        setOpenMenuAccountId(null);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setOpenMenuAccountId(null);
+      }
+    }
+    document.addEventListener("mousedown", handleCloseMenu);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleCloseMenu);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [openMenuAccountId]);
 
   const accountsQuery = useQuery({
     queryKey: ["accounts"],
@@ -121,6 +149,33 @@ export function CustomerPortal() {
     onSuccess: (created) => {
       setSelectedAccountId(created.id);
       void queryClient.invalidateQueries({ queryKey: ["accounts"] });
+    },
+  });
+
+  const deleteAccountMutation = useMutation({
+    mutationFn: (accountId: string) =>
+      apiFetch<void>(`/api/v1/accounts/${accountId}`, {
+        method: "DELETE",
+      }),
+    onSuccess: (_data, deletedAccountId) => {
+      setAccountToDelete(null);
+      setDeleteError(null);
+      if (selectedAccountId === deletedAccountId || activeAccount?.id === deletedAccountId) {
+        setSelectedAccountId(null);
+        setOlderLines([]);
+        setLedgerCursorStack([]);
+        setExpandedJournalId(null);
+        setCashFeedback(null);
+      }
+      void queryClient.invalidateQueries({ queryKey: ["accounts"] });
+      void queryClient.invalidateQueries({ queryKey: ["cards"] });
+    },
+    onError: (err) => {
+      if (err instanceof ApiClientError) {
+        setDeleteError(err.message);
+      } else {
+        setDeleteError((err as Error).message || "Failed to delete account.");
+      }
     },
   });
 
@@ -280,26 +335,76 @@ export function CustomerPortal() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {accounts.map((acc) => {
               const selected = activeAccount?.id === acc.id;
+              const menuOpen = openMenuAccountId === acc.id;
               return (
-                <button
+                <div
                   key={acc.id}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => {
                     setSelectedAccountId(acc.id);
                     setOlderLines([]);
                     setLedgerCursorStack([]);
                   }}
-                  className={`text-left rounded-2xl border p-5 transition ${
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedAccountId(acc.id);
+                      setOlderLines([]);
+                      setLedgerCursorStack([]);
+                    }
+                  }}
+                  className={`relative text-left rounded-2xl border p-5 transition cursor-pointer ${
                     selected
                       ? "border-emerald-500/70 bg-slate-900 shadow-lg shadow-emerald-500/5"
                       : "border-slate-800 bg-slate-900/60 hover:border-slate-700"
                   }`}
                 >
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center justify-between mb-3 gap-2">
                     <span className="text-xs font-semibold uppercase tracking-wider text-emerald-400">
                       {acc.accountType}
                     </span>
-                    <span className="text-[11px] font-mono text-slate-400">{acc.accountNumber}</span>
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] font-mono text-slate-400">{acc.accountNumber}</span>
+                      {(acc.accountType === "CHECKING" || acc.accountType === "SAVINGS") && (
+                        <div className="relative" data-account-menu>
+                          <button
+                            type="button"
+                            aria-label={`Account actions for ${acc.accountNumber}`}
+                            aria-haspopup="menu"
+                            aria-expanded={menuOpen}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setOpenMenuAccountId((prev) => (prev === acc.id ? null : acc.id));
+                            }}
+                            className="rounded-md p-1 text-slate-400 hover:text-white hover:bg-slate-800 transition"
+                          >
+                            <MoreVertical className="h-4 w-4" />
+                          </button>
+                          {menuOpen && (
+                            <div
+                              role="menu"
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute right-0 top-7 z-20 w-36 rounded-lg border border-slate-700 bg-slate-900 py-1 shadow-xl"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                onClick={() => {
+                                  setOpenMenuAccountId(null);
+                                  setDeleteError(null);
+                                  setAccountToDelete(acc);
+                                }}
+                                className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs font-medium text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
                   <div className="text-2xl font-bold text-white tabular-nums">
                     {formatMinorUnits(acc.availableBalanceMinor, acc.currency)}
@@ -319,7 +424,7 @@ export function CustomerPortal() {
                       </span>
                     </div>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -734,6 +839,85 @@ export function CustomerPortal() {
             </div>
           )}
         </section>
+      )}
+
+      {accountToDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-sm p-4"
+          onClick={() => {
+            if (!deleteAccountMutation.isPending) {
+              setAccountToDelete(null);
+              setDeleteError(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="rounded-lg bg-rose-500/15 p-2 text-rose-400">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 id="delete-account-title" className="text-base font-semibold text-white">
+                  Delete {accountToDelete.accountType === "CHECKING" ? "Checking" : "Savings"} Account
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  Account <span className="font-mono text-slate-200">{accountToDelete.accountNumber}</span> will be
+                  closed and removed from your dashboard. Historical ledger entries remain archived for audit integrity.
+                </p>
+              </div>
+            </div>
+
+            {(accountToDelete.postedBalanceMinor !== 0 || accountToDelete.pendingHoldsMinor > 0) && (
+              <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+                <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
+                <span>
+                  {accountToDelete.pendingHoldsMinor > 0
+                    ? `This account has ${formatMinorUnits(accountToDelete.pendingHoldsMinor, accountToDelete.currency)} in pending holds. Wait for holds to settle before deleting.`
+                    : `This account has a balance of ${formatMinorUnits(accountToDelete.postedBalanceMinor, accountToDelete.currency)}. Transfer or withdraw remaining funds before deleting.`}
+                </span>
+              </div>
+            )}
+
+            {deleteError && (
+              <div className="flex items-start gap-2 rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
+                <ShieldAlert className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deleteAccountMutation.isPending}
+                onClick={() => {
+                  setAccountToDelete(null);
+                  setDeleteError(null);
+                }}
+                className="rounded-lg border border-slate-700 hover:border-slate-500 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={
+                  deleteAccountMutation.isPending ||
+                  accountToDelete.postedBalanceMinor !== 0 ||
+                  accountToDelete.pendingHoldsMinor > 0
+                }
+                onClick={() => deleteAccountMutation.mutate(accountToDelete.id)}
+                className="rounded-lg bg-rose-600 hover:bg-rose-500 px-3.5 py-1.5 text-xs font-semibold text-white transition disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {deleteAccountMutation.isPending ? "Deleting..." : "Delete Account"}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

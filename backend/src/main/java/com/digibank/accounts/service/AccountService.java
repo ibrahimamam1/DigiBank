@@ -1,5 +1,8 @@
 package com.digibank.accounts.service;
 
+import com.digibank.accounts.domain.CardStatus;
+import com.digibank.accounts.domain.VirtualCard;
+import com.digibank.accounts.repository.VirtualCardRepository;
 import com.digibank.accounts.web.AccountDtos.AccountSummaryResponse;
 import com.digibank.accounts.web.AccountDtos.CashMovementRequest;
 import com.digibank.accounts.web.AccountDtos.CashMovementResponse;
@@ -9,6 +12,7 @@ import com.digibank.accounts.web.AccountDtos.OpenAccountRequest;
 import com.digibank.audit.service.AuditService;
 import com.digibank.ledger.domain.Account;
 import com.digibank.ledger.domain.AccountCategory;
+import com.digibank.ledger.domain.AccountStatus;
 import com.digibank.ledger.domain.AccountType;
 import com.digibank.ledger.domain.JournalEntry;
 import com.digibank.ledger.domain.LedgerDirection;
@@ -43,6 +47,7 @@ public class AccountService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final AccountRepository accountRepository;
+    private final VirtualCardRepository virtualCardRepository;
     private final LedgerLineRepository ledgerLineRepository;
     private final JournalEntryRepository journalEntryRepository;
     private final LedgerPostingService ledgerPostingService;
@@ -50,12 +55,14 @@ public class AccountService {
 
     public AccountService(
             AccountRepository accountRepository,
+            VirtualCardRepository virtualCardRepository,
             LedgerLineRepository ledgerLineRepository,
             JournalEntryRepository journalEntryRepository,
             LedgerPostingService ledgerPostingService,
             AuditService auditService
     ) {
         this.accountRepository = accountRepository;
+        this.virtualCardRepository = virtualCardRepository;
         this.ledgerLineRepository = ledgerLineRepository;
         this.journalEntryRepository = journalEntryRepository;
         this.ledgerPostingService = ledgerPostingService;
@@ -64,7 +71,7 @@ public class AccountService {
 
     @Transactional(readOnly = true)
     public List<AccountSummaryResponse> listCustomerAccounts(UUID userId) {
-        return accountRepository.findByOwnerUserIdOrderByCreatedAtAsc(userId).stream()
+        return accountRepository.findByOwnerUserIdAndStatusNotOrderByCreatedAtAsc(userId, AccountStatus.CLOSED).stream()
                 .map(AccountService::toSummary)
                 .toList();
     }
@@ -108,6 +115,69 @@ public class AccountService {
                 )
         );
         return toSummary(account);
+    }
+
+    @Transactional
+    public void closeCustomerAccount(UUID userId, String role, UUID accountId, String ipAddress) {
+        requireOwnedCustomerAccountMeta(userId, accountId);
+
+        Account account = accountRepository.findAllByIdInOrderByIdAscForUpdate(List.of(accountId)).stream()
+                .findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found"));
+
+        if (account.getAccountType() != AccountType.CHECKING && account.getAccountType() != AccountType.SAVINGS) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Only CHECKING or SAVINGS accounts can be closed"
+            );
+        }
+        if (account.getStatus() == AccountStatus.CLOSED) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Account not found");
+        }
+        if (account.getPendingHoldsMinor() > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete an account with pending holds. Wait for holds to settle or be released."
+            );
+        }
+        if (account.getPostedBalanceMinor() != 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Cannot delete an account with a non-zero balance. Transfer or withdraw remaining funds first."
+            );
+        }
+
+        List<VirtualCard> linkedCards = virtualCardRepository.findByAccountId(accountId);
+        int cancelledCards = 0;
+        for (VirtualCard card : linkedCards) {
+            if (card.getStatus() != CardStatus.CANCELLED) {
+                card.updateControls(CardStatus.CANCELLED, card.getDailyLimitMinor(), false, false);
+                cancelledCards++;
+            }
+        }
+        if (cancelledCards > 0) {
+            virtualCardRepository.saveAll(linkedCards);
+        }
+
+        account.setStatus(AccountStatus.CLOSED);
+        accountRepository.save(account);
+
+        auditService.record(
+                userId,
+                role,
+                ipAddress,
+                "ACCOUNT_CLOSED",
+                "Account",
+                account.getId().toString(),
+                Map.of("status", "ACTIVE"),
+                Map.of(
+                        "status", "CLOSED",
+                        "accountNumber", account.getAccountNumber(),
+                        "accountType", account.getAccountType().name(),
+                        "currency", account.getCurrency(),
+                        "cancelledCards", cancelledCards
+                )
+        );
     }
 
     @Transactional

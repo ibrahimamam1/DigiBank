@@ -14,4 +14,6 @@ public interface VirtualCardRepository extends JpaRepository<VirtualCard, UUID> 
     List<VirtualCard> findByOwnerUserIdOrderByCreatedAtDesc(UUID ownerUserId);
 
     Optional<VirtualCard> findByIdAndOwnerUserId(UUID id, UUID ownerUserId);
+
+    List<VirtualCard> findByAccountId(UUID accountId);
 }

@@ -2,6 +2,7 @@ package com.digibank.ledger.repository;
 
 import com.digibank.ledger.domain.Account;
 import com.digibank.ledger.domain.AccountCategory;
+import com.digibank.ledger.domain.AccountStatus;
 import com.digibank.ledger.domain.AccountType;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -19,6 +20,8 @@ import org.springframework.data.repository.query.Param;
 public interface AccountRepository extends JpaRepository<Account, UUID> {
 
     List<Account> findByOwnerUserIdOrderByCreatedAtAsc(UUID ownerUserId);
+
+    List<Account> findByOwnerUserIdAndStatusNotOrderByCreatedAtAsc(UUID ownerUserId, AccountStatus status);
 
     Optional<Account> findByAccountNumber(String accountNumber);
 

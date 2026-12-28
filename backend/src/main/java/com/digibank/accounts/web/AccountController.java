@@ -16,6 +16,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -57,6 +58,21 @@ public class AccountController {
                 extractIp(httpRequest)
         );
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    @DeleteMapping("/accounts/{accountId}")
+    public ResponseEntity<Void> closeAccount(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID accountId,
+            HttpServletRequest httpRequest
+    ) {
+        accountService.closeCustomerAccount(
+                user.getUserId(),
+                user.getRole().name(),
+                accountId,
+                extractIp(httpRequest)
+        );
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/accounts/{accountId}/ledger")
