@@ -103,7 +103,7 @@ public final class AccountDtos {
             @NotNull(message = "Account ID is required")
             UUID accountId,
 
-            @Min(value = 1_000, message = "Daily limit must be at least $10.00 (1000 minor units)")
+            @Min(value = 1_000, message = "Daily limit must be at least 1,000 XAF (1000 minor units)")
             @Max(value = 50_000_000, message = "Daily limit exceeds maximum")
             long dailyLimitMinor
     ) {
@@ -116,7 +116,7 @@ public final class AccountDtos {
             @NotNull(message = "Card status is required")
             CardStatus status,
 
-            @Min(value = 1_000, message = "Daily limit must be at least $10.00 (1000 minor units)")
+            @Min(value = 1_000, message = "Daily limit must be at least 1,000 XAF (1000 minor units)")
             @Max(value = 50_000_000, message = "Daily limit exceeds maximum")
             long dailyLimitMinor,
 

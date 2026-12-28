@@ -121,10 +121,10 @@ public class DemoDataSeeder implements ApplicationRunner {
         virtualCardService.issueCard(alice.getId(), new IssueCardRequest(aliceChecking.getId(), 250_000L), "127.0.0.1");
 
         Account extClearing = accountRepository.findByAccountCategoryAndAccountTypeAndCurrency(
-                        AccountCategory.INTERNAL, AccountType.EXTERNAL_CLEARING_ASSET, "USD")
+                        AccountCategory.INTERNAL, AccountType.EXTERNAL_CLEARING_ASSET, "XAF")
                 .orElseThrow();
 
-        // Biweekly payroll deposits over 90 days (+$3,200 each) + initial Savings funding
+        // Biweekly payroll deposits over 90 days (+320,000 XAF each) + initial Savings funding
         int[] payrollDaysAgo = {84, 70, 56, 42, 28, 14};
         for (int daysAgo : payrollDaysAgo) {
             postHistoricalDeposit(extClearing.getId(), aliceChecking.getId(), 320_000L,
@@ -217,7 +217,7 @@ public class DemoDataSeeder implements ApplicationRunner {
                 number,
                 AccountCategory.CUSTOMER,
                 type,
-                "USD"
+                "XAF"
         ));
         jdbcTemplate.update(
                 "UPDATE accounts SET created_at = ? WHERE id = ?",
@@ -234,8 +234,8 @@ public class DemoDataSeeder implements ApplicationRunner {
                 desc,
                 null,
                 List.of(
-                        new PostingLeg(clearingId, LedgerDirection.DEBIT, amountMinor, "USD"),
-                        new PostingLeg(targetId, LedgerDirection.CREDIT, amountMinor, "USD")
+                        new PostingLeg(clearingId, LedgerDirection.DEBIT, amountMinor, "XAF"),
+                        new PostingLeg(targetId, LedgerDirection.CREDIT, amountMinor, "XAF")
                 )
         );
         backdateJournalAndLines(entry.getId(), Instant.now().minus(daysAgo, ChronoUnit.DAYS));
@@ -252,11 +252,11 @@ public class DemoDataSeeder implements ApplicationRunner {
     ) {
         UUID transferId = UUID.randomUUID();
         JournalEntry entry = ledgerPostingService.transferBetweenAccounts(
-                srcId, dstId, amountMinor, "USD", transferId, "TRANSFER", desc
+                srcId, dstId, amountMinor, "XAF", transferId, "TRANSFER", desc
         );
         Instant ts = Instant.now().minus(daysAgo, ChronoUnit.DAYS);
         transferRepository.save(new Transfer(
-                transferId, userId, srcId, dstId, amountMinor, "USD", category, desc,
+                transferId, userId, srcId, dstId, amountMinor, "XAF", category, desc,
                 TransferStatus.POSTED, RiskBand.LOW, 0.03, entry.getId(), null, null, "demo-seed"
         ));
         jdbcTemplate.update("UPDATE transfers SET created_at = ?, updated_at = ? WHERE id = ?",
@@ -275,10 +275,10 @@ public class DemoDataSeeder implements ApplicationRunner {
     ) {
         UUID transferId = UUID.randomUUID();
         AccountHold hold = ledgerPostingService.placeHold(
-                srcId, transferId, amountMinor, "USD", "COMPLIANCE_HOLD", null
+                srcId, transferId, amountMinor, "XAF", "COMPLIANCE_HOLD", null
         );
         Transfer transfer = transferRepository.save(new Transfer(
-                transferId, userId, srcId, dstId, amountMinor, "USD", "TRANSFER", desc,
+                transferId, userId, srcId, dstId, amountMinor, "XAF", "TRANSFER", desc,
                 TransferStatus.HELD_FOR_REVIEW, RiskBand.HIGH, score, null, hold.getId(), null, "demo-seed"
         ));
         RiskAssessment assessment = riskAssessmentRepository.save(new RiskAssessment(

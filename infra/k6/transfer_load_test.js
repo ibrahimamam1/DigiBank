@@ -64,7 +64,7 @@ export default function (data) {
     sourceAccountId: data.sourceAccountId,
     recipientAccountNumber: data.bobAccountNumber,
     amountMinor: 100,
-    currency: "USD",
+    currency: "XAF",
     category: "DINING",
     description: "k6 throughput transfer",
     deviceIpMismatch: false,

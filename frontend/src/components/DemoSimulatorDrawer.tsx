@@ -133,7 +133,7 @@ export function DemoSimulatorDrawer() {
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 hover:border-emerald-500/50 px-3 py-1.5 text-left text-slate-200 flex items-center gap-2"
                   >
                     <Play className="h-3.5 w-3.5 text-emerald-400" />
-                    Fire Normal Transfer ($45 · LOW)
+                    Fire Normal Transfer (4,500 XAF · LOW)
                   </button>
                   <button
                     type="button"

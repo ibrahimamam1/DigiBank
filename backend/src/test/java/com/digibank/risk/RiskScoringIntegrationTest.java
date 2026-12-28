@@ -158,7 +158,7 @@ class RiskScoringIntegrationTest {
                 srcId,
                 knownId,
                 8_500L,
-                "USD",
+                "XAF",
                 daytime,
                 false,
                 false,
@@ -185,7 +185,7 @@ class RiskScoringIntegrationTest {
                 srcId,
                 newId,
                 880_000L,
-                "USD",
+                "XAF",
                 nocturnal,
                 true,
                 false,
@@ -267,7 +267,7 @@ class RiskScoringIntegrationTest {
                 srcId,
                 dstId,
                 25_000L,
-                "USD",
+                "XAF",
                 Instant.now(),
                 false,
                 true,
@@ -285,7 +285,7 @@ class RiskScoringIntegrationTest {
                     srcId,
                     dstId,
                     600_000L,
-                    "USD",
+                    "XAF",
                     Instant.now(),
                     false,
                     false,
@@ -352,13 +352,13 @@ class RiskScoringIntegrationTest {
     private UUID openAndFund(User user, long amountMinor) {
         UUID accountId = accountService.openCustomerAccount(
                 user.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
         accountService.deposit(
                 user.getId(),
                 "CUSTOMER",
-                new CashMovementRequest(accountId, amountMinor, "USD", "Seed"),
+                new CashMovementRequest(accountId, amountMinor, "XAF", "Seed"),
                 "127.0.0.1"
         );
         return accountId;

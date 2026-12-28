@@ -122,7 +122,7 @@ public class ComplianceService {
                             c.getStatus(),
                             c.getVersion(),
                             t != null ? t.getAmountMinor() : 0L,
-                            t != null ? t.getCurrency() : "USD",
+                            t != null ? t.getCurrency() : "XAF",
                             srcNum,
                             dstNum,
                             senderEmail,

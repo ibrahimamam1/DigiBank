@@ -126,14 +126,14 @@ class LedgerConcurrencyAndIdempotencyTest {
         User user = createCustomer("race@digibank.test");
         UUID accountId = accountService.openCustomerAccount(
                 user.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
 
         accountService.deposit(
                 user.getId(),
                 "CUSTOMER",
-                new CashMovementRequest(accountId, 50_000L, "USD", "Initial funding"),
+                new CashMovementRequest(accountId, 50_000L, "XAF", "Initial funding"),
                 "127.0.0.1"
         );
 
@@ -151,7 +151,7 @@ class LedgerConcurrencyAndIdempotencyTest {
                     accountService.withdraw(
                             user.getId(),
                             "CUSTOMER",
-                            new CashMovementRequest(accountId, 50_000L, "USD", "Race withdraw"),
+                            new CashMovementRequest(accountId, 50_000L, "XAF", "Race withdraw"),
                             "127.0.0.1"
                     );
                     successes.incrementAndGet();
@@ -184,25 +184,25 @@ class LedgerConcurrencyAndIdempotencyTest {
 
         UUID accountA = accountService.openCustomerAccount(
                 alice.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
         UUID accountB = accountService.openCustomerAccount(
                 bob.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
 
         accountService.deposit(
                 alice.getId(),
                 "CUSTOMER",
-                new CashMovementRequest(accountA, 1_000_000L, "USD", "Seed A"),
+                new CashMovementRequest(accountA, 1_000_000L, "XAF", "Seed A"),
                 "127.0.0.1"
         );
         accountService.deposit(
                 bob.getId(),
                 "CUSTOMER",
-                new CashMovementRequest(accountB, 1_000_000L, "USD", "Seed B"),
+                new CashMovementRequest(accountB, 1_000_000L, "XAF", "Seed B"),
                 "127.0.0.1"
         );
 
@@ -218,7 +218,7 @@ class LedgerConcurrencyAndIdempotencyTest {
                         accountA,
                         accountB,
                         1_000L,
-                        "USD",
+                        "XAF",
                         UUID.randomUUID(),
                         "TEST_TRANSFER",
                         "A->B #" + idx
@@ -231,7 +231,7 @@ class LedgerConcurrencyAndIdempotencyTest {
                         accountB,
                         accountA,
                         1_000L,
-                        "USD",
+                        "XAF",
                         UUID.randomUUID(),
                         "TEST_TRANSFER",
                         "B->A #" + idx
@@ -259,13 +259,13 @@ class LedgerConcurrencyAndIdempotencyTest {
         String token = jwtService.issueAccessToken(user);
         UUID accountId = accountService.openCustomerAccount(
                 user.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
 
         String idemKey = UUID.randomUUID().toString();
         String payload = """
-                {"accountId":"%s","amountMinor":10000,"currency":"USD","description":"Idempotent deposit"}
+                {"accountId":"%s","amountMinor":10000,"currency":"XAF","description":"Idempotent deposit"}
                 """.formatted(accountId);
 
         MvcResult first = mockMvc.perform(post("/api/v1/deposits")
@@ -294,7 +294,7 @@ class LedgerConcurrencyAndIdempotencyTest {
 
         // Different payload under same Idempotency-Key -> 422
         String mutatedPayload = """
-                {"accountId":"%s","amountMinor":25000,"currency":"USD","description":"Idempotent deposit"}
+                {"accountId":"%s","amountMinor":25000,"currency":"XAF","description":"Idempotent deposit"}
                 """.formatted(accountId);
         mockMvc.perform(post("/api/v1/deposits")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
@@ -306,10 +306,10 @@ class LedgerConcurrencyAndIdempotencyTest {
         // Simulated IN_PROGRESS key from concurrent thread -> 409 Conflict
         String inFlightKey = UUID.randomUUID().toString();
         String inFlightPayload = """
-                {"accountId":"%s","amountMinor":5000,"currency":"USD","description":"Concurrent"}
+                {"accountId":"%s","amountMinor":5000,"currency":"XAF","description":"Concurrent"}
                 """.formatted(accountId);
         String canonicalHash = JwtService.sha256Hex(
-                jsonMapper.writeValueAsString(new CashMovementRequest(accountId, 5000L, "USD", "Concurrent"))
+                jsonMapper.writeValueAsString(new CashMovementRequest(accountId, 5000L, "XAF", "Concurrent"))
         );
         jdbcTemplate.update(
                 """
@@ -342,19 +342,19 @@ class LedgerConcurrencyAndIdempotencyTest {
 
         UUID accountA = accountService.openCustomerAccount(
                 alice.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
         UUID accountB = accountService.openCustomerAccount(
                 bob.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
 
         accountService.deposit(
                 alice.getId(),
                 "CUSTOMER",
-                new CashMovementRequest(accountA, 80_000L, "USD", "Payroll"),
+                new CashMovementRequest(accountA, 80_000L, "XAF", "Payroll"),
                 "127.0.0.1"
         );
 
@@ -363,7 +363,7 @@ class LedgerConcurrencyAndIdempotencyTest {
                 accountA,
                 UUID.randomUUID(),
                 30_000L,
-                "USD",
+                "XAF",
                 "STEP_UP_MFA",
                 Instant.now().plusSeconds(300)
         );

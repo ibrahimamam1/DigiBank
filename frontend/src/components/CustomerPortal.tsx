@@ -40,7 +40,7 @@ export function CustomerPortal() {
 
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
   const [cashMode, setCashMode] = useState<"DEPOSIT" | "WITHDRAWAL">("DEPOSIT");
-  const [cashAmount, setCashAmount] = useState("250.00");
+  const [cashAmount, setCashAmount] = useState("25000");
   const [cashDescription, setCashDescription] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
   const [cashFeedback, setCashFeedback] = useState<string | null>(null);
@@ -144,7 +144,7 @@ export function CustomerPortal() {
     mutationFn: (accountType: AccountType) =>
       apiFetch<AccountSummary>("/api/v1/accounts", {
         method: "POST",
-        body: JSON.stringify({ accountType, currency: "USD" }),
+        body: JSON.stringify({ accountType, currency: "XAF" }),
       }),
     onSuccess: (created) => {
       setSelectedAccountId(created.id);
@@ -186,7 +186,7 @@ export function CustomerPortal() {
       }
       const amountMinor = parseToMinorUnits(cashAmount, activeAccount.currency);
       if (amountMinor === null) {
-        throw new Error("Enter a valid positive amount (max 2 decimals)");
+        throw new Error("Enter a valid positive amount");
       }
       const path = cashMode === "DEPOSIT" ? "/api/v1/deposits" : "/api/v1/withdrawals";
       return apiFetch<CashMovementResponse>(path, {
@@ -328,7 +328,7 @@ export function CustomerPortal() {
               onClick={() => openAccountMutation.mutate("CHECKING")}
               className="rounded-lg bg-emerald-500 hover:bg-emerald-400 px-4 py-2 text-xs font-semibold text-slate-950"
             >
-              Open Starter USD Checking
+              Open Starter XAF Checking
             </button>
           </div>
         ) : (
@@ -600,7 +600,7 @@ export function CustomerPortal() {
                         <div className="flex justify-between text-xs">
                           <span className="text-slate-400">Daily Spend Cap</span>
                           <span className="text-white font-semibold tabular-nums">
-                            {formatMinorUnits(card.dailyLimitMinor, "USD")}
+                            {formatMinorUnits(card.dailyLimitMinor, activeAccount.currency)}
                           </span>
                         </div>
                         <input

@@ -17,7 +17,7 @@ export function TransferAndSchedulePanel({ accounts, activeAccount }: TransferAn
   const queryClient = useQueryClient();
 
   const [recipientNumber, setRecipientNumber] = useState("");
-  const [amountInput, setAmountInput] = useState("75.00");
+  const [amountInput, setAmountInput] = useState("7500");
   const [category, setCategory] = useState("TRANSFER");
   const [description, setDescription] = useState("");
   const [deviceMismatch, setDeviceMismatch] = useState(false);
@@ -26,7 +26,7 @@ export function TransferAndSchedulePanel({ accounts, activeAccount }: TransferAn
   const [pendingMfaTransfer, setPendingMfaTransfer] = useState<TransferResponse | null>(null);
 
   const [schedRecipient, setSchedRecipient] = useState("");
-  const [schedAmount, setSchedAmount] = useState("50.00");
+  const [schedAmount, setSchedAmount] = useState("5000");
   const [schedDays, setSchedDays] = useState(30);
   const [schedDesc, setSchedDesc] = useState("Monthly recurring payment");
 
@@ -44,7 +44,7 @@ export function TransferAndSchedulePanel({ accounts, activeAccount }: TransferAn
     mutationFn: async () => {
       const amountMinor = parseToMinorUnits(amountInput, activeAccount.currency);
       if (amountMinor === null) {
-        throw new Error("Enter a valid positive amount (max 2 decimals)");
+        throw new Error("Enter a valid positive amount");
       }
       if (!recipientNumber.trim()) {
         throw new Error("Recipient account number is required");

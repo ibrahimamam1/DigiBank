@@ -182,7 +182,7 @@ class TransferPipelineIntegrationTest {
                   "sourceAccountId": "%s",
                   "recipientAccountNumber": "%s",
                   "amountMinor": 7500,
-                  "currency": "USD",
+                  "currency": "XAF",
                   "category": "DINING",
                   "description": "Team lunch",
                   "deviceIpMismatch": false
@@ -250,7 +250,7 @@ class TransferPipelineIntegrationTest {
                                       "sourceAccountId": "%s",
                                       "recipientAccountId": "%s",
                                       "amountMinor": 25000,
-                                      "currency": "USD",
+                                      "currency": "XAF",
                                       "description": "MFA happy path",
                                       "deviceIpMismatch": true
                                     }
@@ -293,7 +293,7 @@ class TransferPipelineIntegrationTest {
                                       "sourceAccountId": "%s",
                                       "recipientAccountId": "%s",
                                       "amountMinor": 15000,
-                                      "currency": "USD",
+                                      "currency": "XAF",
                                       "description": "MFA lockout path",
                                       "deviceIpMismatch": true
                                     }
@@ -342,7 +342,7 @@ class TransferPipelineIntegrationTest {
                                       "sourceAccountId": "%s",
                                       "recipientAccountId": "%s",
                                       "amountMinor": 10000,
-                                      "currency": "USD",
+                                      "currency": "XAF",
                                       "description": "MFA expiry path",
                                       "deviceIpMismatch": true
                                     }
@@ -403,7 +403,7 @@ class TransferPipelineIntegrationTest {
                                   "sourceAccountId": "%s",
                                   "recipientAccountId": "%s",
                                   "amountMinor": 880000,
-                                  "currency": "USD",
+                                  "currency": "XAF",
                                   "description": "Suspicious burst drain",
                                   "deviceIpMismatch": true
                                 }
@@ -448,7 +448,7 @@ class TransferPipelineIntegrationTest {
                         dst.getId(),
                         null,
                         15_000L,
-                        "USD",
+                        "XAF",
                         "RENT",
                         "Monthly Rent",
                         30,
@@ -478,13 +478,13 @@ class TransferPipelineIntegrationTest {
     private Account openAndFund(User user, long amountMinor) {
         UUID accountId = accountService.openCustomerAccount(
                 user.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
         accountService.deposit(
                 user.getId(),
                 "CUSTOMER",
-                new CashMovementRequest(accountId, amountMinor, "USD", "Seed"),
+                new CashMovementRequest(accountId, amountMinor, "XAF", "Seed"),
                 "127.0.0.1"
         );
         return accountRepository.findById(accountId).orElseThrow();

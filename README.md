@@ -87,7 +87,7 @@ ml/.venv/bin/pytest ml/tests -v
 mvn -f backend/pom.xml test
 ```
 Verifies:
-- **Double-Spend Race Test**: 50 concurrent threads withdrawing the entire `$500` balance $\rightarrow$ exactly 1 succeeds, 49 fail cleanly, final balance `$0.00`.
+- **Double-Spend Race Test**: 50 concurrent threads withdrawing the entire `500,000 XAF` balance $\rightarrow$ exactly 1 succeeds, 49 fail cleanly, final balance `0 XAF`.
 - **Cross-Account Deadlock Test**: 50 simultaneous $A \to B$ + 50 simultaneous $B \to A$ transfers $\rightarrow$ 0 deadlocks and exact conservation of funds.
 - **Idempotency Replay / 409 / 422 Test**: Exact JSON replay, `422` on payload mutation, `409` on concurrent `IN_PROGRESS`.
 - **Ledger Immutability & 3-Tier Reconciliation**: DB triggers blocking `UPDATE`/`DELETE` on `ledger_lines`, `journal_entries`, and `audit_logs`, plus zero-sum checks across journals, currencies, and materialized balances.

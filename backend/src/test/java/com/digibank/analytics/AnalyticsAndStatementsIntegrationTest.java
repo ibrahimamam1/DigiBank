@@ -139,7 +139,7 @@ class AnalyticsAndStatementsIntegrationTest {
         seedHistoricalTransfer(customer.getId(), src.getId(), landlordAcct.getId(),
                 120_000L, "RENT", "Oakwood Apartments Rent", Instant.now().minus(5, ChronoUnit.DAYS));
 
-        // Seed 6 baseline DINING transactions (~$22-$29) + 1 large outlier ($480.00)
+        // Seed 6 baseline DINING transactions (~22,000-29,000 XAF) + 1 large outlier (480,000 XAF)
         long[] baselineMeals = {2_200L, 2_450L, 2_600L, 2_500L, 2_800L, 2_350L};
         for (int i = 0; i < baselineMeals.length; i++) {
             seedHistoricalTransfer(customer.getId(), src.getId(), diningAcct.getId(),
@@ -219,7 +219,7 @@ class AnalyticsAndStatementsIntegrationTest {
                 srcId,
                 dstId,
                 amountMinor,
-                "USD",
+                "XAF",
                 transferId,
                 "TRANSFER",
                 description
@@ -230,7 +230,7 @@ class AnalyticsAndStatementsIntegrationTest {
                 srcId,
                 dstId,
                 amountMinor,
-                "USD",
+                "XAF",
                 category,
                 description,
                 TransferStatus.POSTED,
@@ -265,13 +265,13 @@ class AnalyticsAndStatementsIntegrationTest {
     private Account openAndFund(User user, long amountMinor) {
         UUID accountId = accountService.openCustomerAccount(
                 user.getId(),
-                new OpenAccountRequest(AccountType.CHECKING, "USD"),
+                new OpenAccountRequest(AccountType.CHECKING, "XAF"),
                 "127.0.0.1"
         ).id();
         accountService.deposit(
                 user.getId(),
                 "CUSTOMER",
-                new CashMovementRequest(accountId, amountMinor, "USD", "Seed"),
+                new CashMovementRequest(accountId, amountMinor, "XAF", "Seed"),
                 "127.0.0.1"
         );
         return accountRepository.findById(accountId).orElseThrow();

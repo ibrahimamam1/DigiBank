@@ -492,13 +492,13 @@ public class AnalyticsEngineService {
                 double z = (row.amountMinor() - median) / scale;
                 if (z >= 3.5) {
                     AnomalySeverity severity = z >= 5.0 ? AnomalySeverity.HIGH : AnomalySeverity.MODERATE;
-                    double ratio = row.amountMinor() / Math.max(median, 100.0);
+                    double ratio = row.amountMinor() / Math.max(median, 1.0);
                     String explanation = String.format(
                             Locale.US,
-                            "%.1fx above your 90-day %s baseline ($%.2f)",
+                            "%.1fx above your 90-day %s baseline (XAF %,.0f)",
                             ratio,
                             entry.getKey(),
-                            median / 100.0
+                            median
                     );
                     anomalies.add(new SpendAnomaly(
                             UUID.randomUUID(),
