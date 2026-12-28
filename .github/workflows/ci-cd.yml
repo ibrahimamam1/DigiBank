@@ -91,7 +91,6 @@ jobs:
           cache-to: type=gha,mode=max,scope=${{ matrix.service }}
 
   deploy:
-    # Stays skipped until you create the repo variable DEPLOY_ENABLED=true
     needs: docker-build
     if: github.event_name == 'push' && vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
