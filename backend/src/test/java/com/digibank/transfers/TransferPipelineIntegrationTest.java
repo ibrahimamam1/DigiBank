@@ -214,14 +214,15 @@ class TransferPipelineIntegrationTest {
         assertThat(accountRepository.findById(src.getId()).orElseThrow().getPostedBalanceMinor()).isEqualTo(492_500L);
         assertThat(accountRepository.findById(dst.getId()).orElseThrow().getPostedBalanceMinor()).isEqualTo(57_500L);
 
-        int relayed = outboxRelayService.relayPendingEvents();
-        assertThat(relayed).isGreaterThanOrEqualTo(1);
-        assertThat(velocityService.readVelocity(src.getId(), dst.getId(), System.currentTimeMillis()).txCount10m())
-                .isEqualTo(1L);
+        // Trigger relay immediately; if the 300ms @Scheduled relay already picked it up,
+        // relayPendingEvents() may return 0 while the Pub/Sub and velocity updates still happen.
+        outboxRelayService.relayPendingEvents();
 
         String publishedJson = userEvents.poll(3, TimeUnit.SECONDS);
         assertThat(publishedJson).isNotNull();
         assertThat(publishedJson).contains("TransferPosted");
+        assertThat(velocityService.readVelocity(src.getId(), dst.getId(), System.currentTimeMillis()).txCount10m())
+                .isEqualTo(1L);
         assertThat(res.getResponse().getContentAsString()).contains("POSTED");
         listenerContainer.removeMessageListener(listener);
     }
